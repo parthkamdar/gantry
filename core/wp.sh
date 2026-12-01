@@ -93,10 +93,11 @@ case "$cmd" in
     START=$(date +%s)
     "$BIN" "${ARGS[@]}" "$PROMPT" < /dev/null > "$LOG" 2>&1 &
     OPID=$!
-    ( sleep "$HARNESS_DISPATCH_TIMEOUT" && touch "$DIR/.timeout" && kill -TERM "$OPID" 2>/dev/null ) &
+    ( sleep "$HARNESS_DISPATCH_TIMEOUT" && touch "$DIR/.timeout" && kill -TERM "$OPID" 2>/dev/null ) >/dev/null 2>&1 &
     WPID=$!
+    disown "$WPID" 2>/dev/null || true   # no "Terminated" job notices when we stop the watchdog
     set +e; wait "$OPID"; OCODE=$?; set -e
-    pkill -P "$WPID" 2>/dev/null || true; kill "$WPID" 2>/dev/null || true
+    { pkill -P "$WPID"; kill "$WPID"; } >/dev/null 2>&1 || true
     SECS=$(( $(date +%s) - START ))
     RUN="opencode exit $OCODE, ${SECS}s"
     [[ -f "$DIR/.timeout" ]] && RUN="opencode TIMED OUT after ${HARNESS_DISPATCH_TIMEOUT}s"
