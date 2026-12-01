@@ -9,6 +9,13 @@ seems wrong, say so in `result.md`, and don't fix it yourself.
 
 Project code rules are in `docs/conventions.md` (loaded automatically). Follow them.
 
+## Unattended runs
+
+Most runs are dispatched by the orchestrator from the command line, with nobody watching.
+Never ask a question or wait for input, because nobody will answer. Anything not explicitly
+denied is auto-approved, so the constraints below are yours to keep. If you're blocked, write
+`result.md` with status `blocked` explaining why, and stop. Don't improvise around the block.
+
 ## Which thread you are
 
 The prompt says **Thread A** or **Thread B**.

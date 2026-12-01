@@ -4,18 +4,28 @@
 # orchestrator spends tokens on decisions, not git plumbing. Part of the agent harness.
 #
 #   .harness/wp.sh start  WP-001          branch wp/WP-001 off the trunk, tag the base
-#   .harness/wp.sh verify WP-001 tests    gate Thread A (runs verify.sh from the baseline)
+#   .harness/wp.sh dispatch WP-001 tests  run Thread A in opencode unattended, then gate it
+#   .harness/wp.sh verify WP-001 tests    gate Thread A only (after a manual opencode run)
 #   .harness/wp.sh accept-tests WP-001    commit Thread A's tests, tag wp/WP-001/tests
-#   .harness/wp.sh verify WP-001 impl     gate Thread B
+#   .harness/wp.sh dispatch WP-001 impl   run Thread B in opencode unattended, then gate it
+#   .harness/wp.sh verify WP-001 impl     gate Thread B only
 #   .harness/wp.sh accept WP-001          commit impl, ff-merge into trunk, log changelog, clean up
+#   .harness/wp.sh reset WP-001 tests|impl discard the thread's work (back to its baseline) before a re-dispatch
 #   .harness/wp.sh status                 one line per open package
 #
 # verify prints the review bundle plus the executor's reported deviations, gaps and
 # assumptions from .verify/<WP>/<mode>/result.md: one call, everything needed.
+#
+# dispatch is meant to run in the background (the orchestrator is notified when it exits).
+# opencode's entire output goes to .verify/<WP>/<mode>/opencode.log and never to stdout:
+# the only output is one summary line, so the executor's transcript never reaches Claude.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 HARNESS_TRUNK="main"
+HARNESS_OPENCODE_BIN=""
+HARNESS_OPENCODE_MODEL=""
+HARNESS_DISPATCH_TIMEOUT=1200
 # shellcheck disable=SC1091
 [[ -f harness.config ]] && source harness.config
 TRUNK="$HARNESS_TRUNK"
@@ -59,6 +69,49 @@ case "$cmd" in
     exit $CODE
     ;;
 
+  dispatch)
+    WP="${1:-}"; MODE="${2:-}"; need_wp "$WP"
+    [[ "$MODE" == tests || "$MODE" == impl ]] || die "mode must be tests|impl"
+    [[ "$(git branch --show-current)" == "wp/$WP" ]] || die "not on wp/$WP (run start first)"
+    if [[ "$MODE" == impl ]]; then
+      git rev-parse -q --verify "refs/tags/wp/$WP/tests" >/dev/null || die "tests not accepted yet (accept-tests first)"
+      THREAD="Thread B (implementation)"
+    else
+      THREAD="Thread A (tests only)"
+    fi
+    BIN="$HARNESS_OPENCODE_BIN"
+    [[ -n "$BIN" ]] || BIN="$(command -v opencode 2>/dev/null || true)"
+    [[ -n "$BIN" ]] || BIN="$HOME/.opencode/bin/opencode"
+    [[ -x "$BIN" ]] || die "opencode not found (set HARNESS_OPENCODE_BIN in harness.config)"
+
+    DIR=".verify/$WP/$MODE"; mkdir -p "$DIR"
+    LOG="$DIR/opencode.log"; rm -f "$DIR/result.md" "$DIR/.timeout"
+    PROMPT="Execute packages/$WP.md as $THREAD, per AGENTS.md. This is an unattended run: no human will answer questions or approve anything. Never wait for input. If you are blocked, write $DIR/result.md with status blocked and stop."
+    ARGS=(run --auto --title "$WP · $MODE")
+    [[ -n "$HARNESS_OPENCODE_MODEL" ]] && ARGS+=(--model "$HARNESS_OPENCODE_MODEL")
+
+    START=$(date +%s)
+    "$BIN" "${ARGS[@]}" "$PROMPT" < /dev/null > "$LOG" 2>&1 &
+    OPID=$!
+    ( sleep "$HARNESS_DISPATCH_TIMEOUT" && touch "$DIR/.timeout" && kill -TERM "$OPID" 2>/dev/null ) &
+    WPID=$!
+    set +e; wait "$OPID"; OCODE=$?; set -e
+    pkill -P "$WPID" 2>/dev/null || true; kill "$WPID" 2>/dev/null || true
+    SECS=$(( $(date +%s) - START ))
+    RUN="opencode exit $OCODE, ${SECS}s"
+    [[ -f "$DIR/.timeout" ]] && RUN="opencode TIMED OUT after ${HARNESS_DISPATCH_TIMEOUT}s"
+
+    if [[ "$MODE" == tests ]]; then BASE="refs/tags/wp/$WP/base"; else BASE="refs/tags/wp/$WP/tests"; fi
+    set +e
+    bash <(git show "$BASE:.harness/verify.sh") "$WP" "$MODE" "$BASE" >/dev/null 2>&1
+    GCODE=$?
+    set -e
+    VERDICT="$(sed -n 's/^# .* — \*\*\([a-z]*\)\*\*.*/\1/p' "$DIR/review-bundle.md" 2>/dev/null | head -1)"
+    REPORTED="$(awk '/^## Status/{getline; while ($0 ~ /^[[:space:]]*$/) getline; print; exit}' "$DIR/result.md" 2>/dev/null)"
+    echo "$WP $MODE: gate ${VERDICT:-error} (exit $GCODE) · $RUN · executor reported: ${REPORTED:-no result.md} · bundle $DIR/review-bundle.md · log $LOG"
+    exit $GCODE
+    ;;
+
   accept-tests)
     WP="${1:-}"; need_wp "$WP"
     grep -q '"status": "pass"' ".verify/$WP/tests/verify-output.json" 2>/dev/null || die "tests gate has not passed"
@@ -95,6 +148,17 @@ PY
     echo "accepted $WP into $TRUNK ($(git rev-parse --short HEAD)) — dispatch scribe to update docs/STATE.md"
     ;;
 
+  reset)
+    WP="${1:-}"; MODE="${2:-}"; need_wp "$WP"
+    [[ "$MODE" == tests || "$MODE" == impl ]] || die "mode must be tests|impl"
+    [[ "$(git branch --show-current)" == "wp/$WP" ]] || die "not on wp/$WP — reset only works on a package branch"
+    if [[ "$MODE" == tests ]]; then BASE="refs/tags/wp/$WP/base"; else BASE="refs/tags/wp/$WP/tests"; fi
+    git rev-parse -q --verify "$BASE" >/dev/null || die "missing $BASE"
+    git reset -q --hard "$BASE"
+    git clean -qfd            # untracked files only; ignored files (.verify/) are kept
+    echo "reset wp/$WP to $(git rev-parse --short HEAD) ($MODE baseline) — ready to dispatch again"
+    ;;
+
   status)
     git for-each-ref --format='%(refname:short)' refs/heads/wp/ | while read -r b; do
       WP="${b#wp/}"
@@ -105,5 +169,5 @@ PY
     ;;
 
   *)
-    sed -n '3,14p' "$0"; exit 1 ;;
+    sed -n '3,23p' "$0"; exit 1 ;;
 esac

@@ -28,7 +28,7 @@ the matching subagent instead** and act on its compact reply.
 |---|---|---|
 | A fact about the code ("where is X", "does Y exist", "signature of Z") | `scout` (haiku) | ≤10 lines with `path:line` refs |
 | Turn a decided design into `packages/WP-NNN.md` + test-case table | `packager` (sonnet) | path, counts, an "Undecided:" list |
-| Run the gate for a thread | `verifier` (haiku) | verdict, violations, executor's gaps and assumptions |
+| Run the gate after a **manual** opencode run (dispatch gates itself) | `verifier` (haiku) | verdict, violations, executor's gaps and assumptions |
 | A failed package (status `fail`) | `diagnoser` (sonnet) | category, root cause, the minimal package fix |
 | Rewrite `docs/STATE.md` / write a decision note | `scribe` (haiku) | commit hash |
 | Anything else multi-file or exploratory | `general-purpose`, model `sonnet` | a compact report, with its length capped in the brief |
@@ -42,9 +42,10 @@ parallel in one message.
 paths, the decisions already made (interfaces verbatim), and the reply format and length cap.
 
 **The only things the master runs inline** are one-line `.harness/wp.sh` lifecycle commands
-with one-line output (`status`, `start`, `accept-tests`, `accept`). Spawning a subagent for
-those would cost more than it saves. Never inline: `wp.sh verify`, file reads, greps, doc
-writes.
+with one-line output (`status`, `start`, `reset`, `accept-tests`, `accept`, and `dispatch`
+**in the background**). Spawning a subagent for those would cost more than it saves. Never inline: `wp.sh
+verify`, file reads, greps, doc writes, and **never** `opencode.log`. The executor's transcript
+must not enter the master's context.
 
 ## 3. Resuming: every new thread
 
@@ -86,21 +87,37 @@ whether…", decide and split. More than ~6 files in scope means split it. A dif
 
 ## 6. Lifecycle
 
+The master drives the executor itself through the opencode CLI. The user isn't a relay.
+
 ```
 master decides design ─▶ packager writes + commits packages/WP-NNN.md on the trunk
-.harness/wp.sh start WP-NNN                     (inline)
-user runs Thread A in opencode ─▶ verifier: wp.sh verify WP-NNN tests
-   pass ─▶ .harness/wp.sh accept-tests WP-NNN   (inline)
-user runs Thread B in opencode ─▶ verifier: wp.sh verify WP-NNN impl
-   pass ─▶ .harness/wp.sh accept WP-NNN         (inline; ff-merges into trunk, logs changelog)
-   fail ─▶ diagnoser ─▶ master decides ─▶ packager revises
-   void ─▶ master fixes scope via packager, user restores the branch, re-dispatch
+.harness/wp.sh start WP-NNN                         (inline)
+.harness/wp.sh dispatch WP-NNN tests                (inline, run_in_background: true)
+   …the master is notified when it exits; the notice is ONE summary line…
+   pass ─▶ .harness/wp.sh accept-tests WP-NNN       (inline)
+.harness/wp.sh dispatch WP-NNN impl                 (inline, run_in_background: true)
+   pass ─▶ .harness/wp.sh accept WP-NNN             (inline; ff-merges into trunk, logs changelog)
+   fail ─▶ diagnoser ─▶ master decides ─▶ (packager revises) ─▶ reset ─▶ dispatch again
+   void ─▶ master fixes scope via packager ─▶ .harness/wp.sh reset WP-NNN <mode> ─▶ dispatch again
 scribe updates STATE.md
 ```
 
-Prompts for the user to paste into opencode:
-- Thread A: `Execute packages/WP-NNN.md as Thread A (tests only), per AGENTS.md.`
-- Thread B: `Execute packages/WP-NNN.md as Thread B (implementation), per AGENTS.md.`
+- `dispatch` runs opencode unattended (`--auto`: everything not denied in `opencode.json` is
+  approved), with the model from `HARNESS_OPENCODE_MODEL` and a `HARNESS_DISPATCH_TIMEOUT`
+  limit. It then runs the gate and prints one line: gate verdict, run time, the executor's
+  reported status, and the bundle path. **Run it with `run_in_background: true` and don't poll.**
+  Waiting costs nothing, and the notification arrives when it exits.
+- On a pass line, accept directly. No verifier is needed, because dispatch already ran the
+  gate. On fail or void, the `diagnoser` reads the bundle (and the opencode session or log only
+  if the bundle isn't enough). The master never reads them.
+- Before re-dispatching a voided or failed thread, run `.harness/wp.sh reset WP-NNN <mode>`.
+  It returns the package branch to that thread's baseline. It refuses to run anywhere but
+  `wp/WP-NNN`, and it keeps `.verify/`. If a package's own spec changed, it needs a new
+  `start`, because the package file lives on the trunk.
+- Every run is saved as an opencode session titled `WP-NNN · <mode>`. The user can review it in
+  the OpenCode app or with `opencode session list`.
+- Manual fallback: the user pastes `Execute packages/WP-NNN.md as Thread A (tests only), per
+  AGENTS.md.` (or Thread B) into opencode, and the `verifier` runs `wp.sh verify`.
 
 ## 7. Verdict rules
 

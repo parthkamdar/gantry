@@ -1,6 +1,9 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "instructions": [".harness/EXECUTOR.md", "docs/conventions.md"],
+  "instructions": [
+    ".harness/EXECUTOR.md",
+    "docs/conventions.md"
+  ],
   "permission": {
     "edit": "allow",
     "bash": {
@@ -36,7 +39,22 @@
       "uv add*": "deny",
       ".harness/wp.sh*": "deny",
       "./.harness/wp.sh*": "deny",
-      "cat .env*": "deny"
+      "cat .env*": "deny",
+      "rm -rf*": "deny",
+      "rm -fr*": "deny",
+      "rm -r *": "deny",
+      "sudo *": "deny",
+      "git clean*": "deny",
+      "git restore*": "deny",
+      "git rm*": "deny",
+      "git branch -D*": "deny",
+      "chmod -R*": "deny",
+      "curl *": "deny",
+      "wget *": "deny",
+      "ssh *": "deny",
+      "scp *": "deny",
+      "dd *": "deny",
+      "mkfs*": "deny"
     }
   }
 }

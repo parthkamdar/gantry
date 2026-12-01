@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: Runs the verification gate for a work package (.harness/wp.sh verify WP-NNN tests|impl) and returns the compact verdict. Mechanical, no judgement. Use for every verification.
+description: Runs the verification gate for a work package (.harness/wp.sh verify WP-NNN tests|impl) and returns the compact verdict. Mechanical, no judgement. Use after a MANUAL opencode run; wp.sh dispatch already gates itself.
 # Installed by the agent harness (.harness/agents). Edit there, not here; install --update overwrites.
 model: haiku
 tools: Bash, Read

@@ -9,6 +9,11 @@ A reusable harness for building software with a **token-frugal Claude orchestrat
 | Support | Claude subagents (Haiku/Sonnet) | scout · packager · verifier · diagnoser · scribe |
 | Executor | opencode | Writes all test and implementation code |
 
+Claude drives the executor itself: `wp.sh dispatch` runs opencode unattended through its CLI
+in the background (`opencode run --auto`), sends the full transcript to a log file, gates the
+result, and hands Claude one summary line. You review runs as opencode sessions if you want to.
+Nobody relays prompts.
+
 Work moves in **work packages** (`packages/WP-NNN.md`). Each package runs as two executor
 threads: Thread A writes tests from the spec, then Thread B implements against those frozen
 tests. Each thread is checked by a mechanical gate (`verify.sh`) that judges from git, not from
@@ -35,7 +40,7 @@ core/                 → copied to <project>/.harness/
   ORCHESTRATOR.md     Claude's contract (imported by the project's CLAUDE.md)
   EXECUTOR.md         opencode's contract (loaded via opencode.json)
   verify.sh           the gate (always run from the package's baseline commit)
-  wp.sh               lifecycle: start / verify / accept-tests / accept / status
+  wp.sh               lifecycle: start / dispatch / verify / reset / accept-tests / accept / status
   repo-index.sh       structural index for scouts (gitignored, refreshed by githooks/)
   agents/             subagent definitions → <project>/.claude/agents/
   templates/          project starter files + WP template + opencode base config
