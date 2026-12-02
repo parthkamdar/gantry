@@ -53,7 +53,7 @@ Then start Claude Code in that project and describe what you want built. The ful
 [Get started](#get-started).
 
 > [!NOTE]
-> **Status: v1.**  The orchestrator must be Claude Code. Executors: Antigravity CLI (the default) and opencode. Executors run unattended with auto-approval, so read the [safety model](#safety-model) before your first run.
+> **Status: v2.**  The orchestrator must be Claude Code. Executors: Antigravity CLI (the default) and opencode. Executors run unattended with auto-approval, so read the [safety model](#safety-model) before your first run.
 
 ---
 
@@ -284,7 +284,7 @@ detected  npm project — gate runs: npm test
 ```
 
 To pin a release instead of the checkout you cloned, use `install.sh --version <tag> <project>`
-(for example `v1.1.0`; the tags are listed in [CHANGELOG.md](CHANGELOG.md)).
+(for example `v2.0.0`; the tags are listed in [CHANGELOG.md](CHANGELOG.md)).
 
 ### First run
 

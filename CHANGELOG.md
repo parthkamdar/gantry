@@ -2,13 +2,13 @@
 
 All notable changes to Gantry (called agent-harness up to 1.1.0). Versions follow
 [semver](https://semver.org): a breaking change to `gantry.config`, the package format or the
-`wp.sh` commands bumps the major version. Each release is a git tag (`v1.0.0`); install one with
-`./install.sh --version v1.0.0 <project>`. Entries below keep the names of their release.
+`wp.sh` commands bumps the major version. Each release is a git tag (`v2.0.0`); install one with
+`./install.sh --version v2.0.0 <project>`. Entries below keep the names of their release.
 
-## Unreleased
+## 2.0.0 — 2026-12-02
 
 The project is renamed from agent-harness to Gantry. Installed names change, which is a breaking
-change under the rules above, so the next release is 2.0.0.
+change under the rules above, so this is a major release.
 
 ### Changed
 - Renamed: `.harness/` is now `.gantry/`, `harness.config` is `gantry.config`, every `HARNESS_*`
