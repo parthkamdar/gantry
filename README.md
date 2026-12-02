@@ -38,7 +38,8 @@ The goal is a Claude thread that stays small, so a long project doesn't burn thr
 ```bash
 git clone https://github.com/parthkamdar/multi-agent-harness.git ~/agent-harness
 ~/agent-harness/install.sh /path/to/your/project
-cd /path/to/your/project && .harness/wp.sh doctor
+cd /path/to/your/project
+.harness/wp.sh doctor
 ```
 
 Then start Claude Code in that project and describe what you want built. The full setup is in
