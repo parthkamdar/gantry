@@ -8,7 +8,12 @@
 #   EXECUTOR_FILES                files executor_install generates (protected from executors)
 
 executor_load() {  # adapter dir
-  HARNESS_EXECUTOR="${HARNESS_EXECUTOR:-opencode}"
+  # Default: antigravity. A pre-1.0 config (any HARNESS_OPENCODE_* key, no HARNESS_EXECUTOR)
+  # keeps opencode, so existing installs don't silently switch executors.
+  if [[ -z "${HARNESS_EXECUTOR:-}" ]]; then
+    if [[ -n "${HARNESS_OPENCODE_MODEL+x}${HARNESS_OPENCODE_BIN+x}${HARNESS_OPENCODE_ALLOW+x}${HARNESS_OPENCODE_DENY+x}" ]]
+    then HARNESS_EXECUTOR=opencode; else HARNESS_EXECUTOR=antigravity; fi
+  fi
   # Pre-1.0 configs used HARNESS_OPENCODE_*; they still work as aliases for opencode.
   if [[ "$HARNESS_EXECUTOR" == opencode ]]; then
     HARNESS_EXECUTOR_MODEL="${HARNESS_EXECUTOR_MODEL:-${HARNESS_OPENCODE_MODEL:-}}"

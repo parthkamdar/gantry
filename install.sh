@@ -83,7 +83,28 @@ seed() {  # template, destination
   local src="$HARNESS_DIR/core/templates/$1" dst="$TARGET/$2"
   if [[ -e "$dst" ]]; then say kept "$2"; else mkdir -p "$(dirname "$dst")"; cp "$src" "$dst"; say created "$2"; fi
 }
+NEW_CONFIG=0; [[ -e "$TARGET/harness.config" ]] || NEW_CONFIG=1
 seed harness.config harness.config
+if [[ $NEW_CONFIG == 1 ]]; then
+  # Fill in the gate commands this project actually has (never ones it would have to install).
+  # shellcheck disable=SC1091
+  source "$HARNESS_DIR/core/detect.sh"
+  DETECTED="$(detect_project "$TARGET")"
+  python3 - "$TARGET/harness.config" "$DETECTED" <<'PY'
+import re, sys
+path, detected = sys.argv[1], sys.argv[2]
+vals = dict(l.split("=", 1) for l in detected.splitlines() if "=" in l)
+s = open(path).read()
+for k, v in vals.items():
+    if k.startswith("HARNESS_"):
+        s = re.sub(rf"^{k}=.*$", lambda m: f"{k}={v}", s, count=1, flags=re.M)
+open(path, "w").write(s)
+PY
+  KIND="$(printf '%s\n' "$DETECTED" | sed -n "s/^KIND='\(.*\)'$/\1/p")"
+  CMDS="$(printf '%s\n' "$DETECTED" | sed -nE "s/^HARNESS_(TYPECHECK|LINT|TEST|BUILD)_CMD='(.+)'$/\\2/p" | paste -sd, - | sed 's/,/, /g')"
+  if [[ -n "$CMDS" ]]; then say detected "$KIND — gate runs: $CMDS"
+  else say detected "$KIND — no gate commands found; set them in harness.config"; fi
+fi
 seed CLAUDE.md CLAUDE.md
 seed AGENTS.md AGENTS.md
 seed STATE.md docs/STATE.md

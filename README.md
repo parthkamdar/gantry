@@ -3,7 +3,7 @@
 Build software with **Claude Code as the architect** and a **cheap coding CLI as the hands**.
 
 Claude makes the decisions. Small Claude subagents do the support work. An external executor
-CLI (opencode or Google's Antigravity CLI, on whatever model you choose, free ones included)
+CLI (Google's Antigravity CLI by default, or opencode, on whatever model you choose, free ones included)
 writes all the code. A mechanical gate judges every change from git, so Claude never has to read a diff. The
 goal is to keep Claude's own context small, so long projects don't burn through your Claude
 plan.
@@ -13,7 +13,7 @@ plan.
             │
             ├─▶ Claude subagents ── scout · packager · test-reviewer · verifier · diagnoser · scribe
             │
-            └─▶ .harness/wp.sh dispatch ──▶ executor CLI (opencode | antigravity), unattended
+            └─▶ .harness/wp.sh dispatch ──▶ executor CLI (antigravity | opencode), unattended
                                                 │ writes tests, then code
                                                 ▼
                                          .harness/verify.sh ── the gate, judged from git
@@ -22,8 +22,8 @@ plan.
                                    ONE summary line back to Claude
 ```
 
-> **Status:** v1. The orchestrator must be Claude Code. Executors: opencode and
-> Antigravity CLI.
+> **Status:** v1. The orchestrator must be Claude Code. Executors: Antigravity CLI (default)
+> and opencode.
 
 ## Contents
 1. [Quickstart](#quickstart)
@@ -48,19 +48,23 @@ git clone https://github.com/parthkamdar/multi-agent-harness.git ~/agent-harness
 ~/agent-harness/install.sh /path/to/your/project
 ```
 
-To pin a release instead of the checkout you cloned, use `install.sh --version v1.0.0 <project>`.
+To pin a release instead of the checkout you cloned, use `install.sh --version v1.1.0 <project>`.
 
-Then, in your project:
+The installer looks at your project and fills in the gate commands it already has: npm, pnpm,
+yarn or bun scripts, pytest/ruff/mypy, Go or Cargo. It prints what it found
+(`detected  npm project — gate runs: npm test`). The defaults work as they are, so to start:
 
-1. Open `harness.config` and set the trunk branch, your typecheck/lint/test/build commands,
-   `HARNESS_EXECUTOR` and `HARNESS_EXECUTOR_MODEL`.
-2. Fill in `docs/conventions.md` with your code rules (both Claude and the executor read it).
-3. Re-run `install.sh` so the executor's config picks up your settings, then run
-   `.harness/wp.sh doctor`. It checks the prerequisites, the config and the executor CLI.
-   Commit when it's clean.
-4. Start Claude Code in the project and describe what you want built. `CLAUDE.md` loads the
+1. Run `.harness/wp.sh doctor`. It checks the prerequisites, the gate commands and the
+   executor CLI (Antigravity by default, `agy`, installed and logged in).
+2. Commit what the installer created.
+3. Start Claude Code in the project and describe what you want built. `CLAUDE.md` loads the
    orchestrator contract, and Claude takes it from there: it designs, writes work packages,
    dispatches the executor, and reports back.
+
+Then tinker. Everything you'd change lives in `harness.config` (commands, executor and model,
+testing preset, protected paths), `docs/conventions.md` (your code rules, read by Claude and
+the executor) and `CLAUDE.md`/`AGENTS.md` (extra instructions). After changing the executor
+keys, re-run `install.sh` so generated files match.
 
 Re-run `install.sh` at any time to update the harness. It replaces only the managed files and
 never overwrites yours. `install.sh --uninstall <project>` removes the managed files and keeps
@@ -72,7 +76,7 @@ yours.
 |---|---|
 | macOS or Linux, `bash` 3.2+, `git`, `python3`, `rsync` | The harness is shell scripts. Windows works through WSL only. |
 | [Claude Code](https://claude.com/claude-code) | The orchestrator and its subagents. |
-| One executor CLI, installed and logged in | [opencode](https://opencode.ai) or Antigravity CLI (`agy`). |
+| One executor CLI, installed and logged in | Antigravity CLI (`agy`, the default) or [opencode](https://opencode.ai). |
 | A project with scriptable checks | The gate runs your typecheck, lint, test and build commands. Any language works; empty commands are skipped. |
 
 ## How a change flows
@@ -126,13 +130,13 @@ and the executor can't change it. Every key and its default:
 | Key | Default | Meaning |
 |---|---|---|
 | `HARNESS_TRUNK` | `main` | Branch packages start from and merge into |
-| `HARNESS_TYPECHECK_CMD` · `LINT_CMD` · `TEST_CMD` · `BUILD_CMD` | npm scripts | Gate commands; empty skips one |
-| `HARNESS_LINT_FILES_CMD` | `npx eslint` | Lints only the new test files in Thread A |
+| `HARNESS_TYPECHECK_CMD` · `LINT_CMD` · `TEST_CMD` · `BUILD_CMD` | detected at install | Gate commands; empty skips one. They run with no input, so they must never prompt. |
+| `HARNESS_LINT_FILES_CMD` | detected (e.g. `npx --no eslint`) | Lints only the new test files in Thread A |
 | `HARNESS_PROTECTED` | empty | Extra globs no package may change |
 | `HARNESS_IMMUTABLE_DIRS` | empty | Dirs where files may be added, never changed |
 | `HARNESS_MAX_DIFF_LINES` | `600` | Added-line cap per thread |
 | `HARNESS_TEST_FILE_RE` · `HARNESS_FORBIDDEN_RE` | built in | What counts as a test file · a suppression marker |
-| `HARNESS_EXECUTOR` | `opencode` | `opencode` or `antigravity` |
+| `HARNESS_EXECUTOR` | `antigravity` | `antigravity` or `opencode` |
 | `HARNESS_EXECUTOR_MODEL` | CLI default | Model passed to the executor |
 | `HARNESS_EXECUTOR_BIN` | PATH | Executor binary, if it isn't on PATH |
 | `HARNESS_EXECUTOR_ALLOW` · `DENY` | empty | opencode only: extra shell allow/deny patterns |
@@ -166,8 +170,8 @@ needed.
 
 | Executor | Run as | Protection beyond the gate |
 |---|---|---|
-| `opencode` | `opencode run --auto` | Per-command shell rules in a generated `opencode.json`: a broad deny list (git writes, package installs, network tools, deletes, and more) plus your `HARNESS_EXECUTOR_ALLOW`/`DENY`. |
 | `antigravity` | `agy --dangerously-skip-permissions --print …` | **None per project.** Every tool call is approved. `HARNESS_EXECUTOR_SANDBOX=1` adds `--sandbox` (terminal restrictions). |
+| `opencode` | `opencode run --auto` | Per-command shell rules in a generated `opencode.json`: a broad deny list (git writes, package installs, network tools, deletes, and more) plus your `HARNESS_EXECUTOR_ALLOW`/`DENY`. |
 
 For either one, the gate is what decides what lands. A run that touches anything outside its
 package is voided, whatever the executor's own rules allowed.
@@ -261,7 +265,7 @@ Then:
   bundles instead of diffs and transcripts. It hasn't been measured yet, so this README makes no
   numeric claim.
 - **Free models change.** If dispatches start failing at setup, check that your
-  `HARNESS_EXECUTOR_MODEL` still exists (`opencode models`).
+  `HARNESS_EXECUTOR_MODEL` still exists (`agy models` or `opencode models`).
 - **Dependency and config changes** can't go through packages, because those files are
   protected. Make them yourself, or let Claude propose them as setup work for you to approve.
 - **Windows** is untested outside WSL.
@@ -303,7 +307,7 @@ $ .harness/wp.sh start WP-001
 started WP-001 on branch wp/WP-001 — dispatch Thread A (tests)
 
 $ .harness/wp.sh dispatch WP-001 tests        # in the background
-WP-001 tests: gate pass (exit 0) · opencode exit 0, 52s · executor reported: complete · … · next: test-reviewer, then approve-tests …
+WP-001 tests: gate pass (exit 0) · antigravity exit 0, 56s · executor reported: complete · … · next: test-reviewer, then approve-tests …
 ```
 
 The `test-reviewer` answers `verdict: approve`, so Claude runs `approve-tests` and
@@ -311,7 +315,7 @@ The `test-reviewer` answers `verdict: approve`, so Claude runs `approve-tests` a
 
 ```
 $ .harness/wp.sh dispatch WP-001 impl
-WP-001 impl: gate pass (exit 0) · opencode exit 0, 43s · executor reported: complete · … · next: accept
+WP-001 impl: gate pass (exit 0) · antigravity exit 0, 47s · executor reported: complete · … · next: accept
 
 $ .harness/wp.sh accept WP-001
 accepted WP-001 into main (3f2c1ab) — dispatch scribe to update docs/STATE.md

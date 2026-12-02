@@ -237,7 +237,7 @@ PY
       if command -v "$t" >/dev/null; then ok "$t found"; else bad "$t not found (required)"; fi
     done
     if [[ ! -f harness.config ]]; then bad "harness.config missing (run install.sh)"
-    elif ! git cat-file -e "$TRUNK:harness.config" 2>/dev/null; then bad "harness.config is not committed on $TRUNK (the gate reads the committed copy)"
+    elif ! git cat-file -e "$TRUNK:harness.config" 2>/dev/null; then warn "harness.config is not committed on $TRUNK yet (commit it before your first package: the gate reads the committed copy)"
     elif [[ -n "$(git status --porcelain -- harness.config)" ]]; then warn "harness.config has uncommitted changes (the gate ignores them until committed)"
     else ok "harness.config committed"; fi
     if git rev-parse -q --verify "refs/heads/$TRUNK" >/dev/null; then ok "trunk $TRUNK exists"; else bad "trunk branch '$TRUNK' not found (HARNESS_TRUNK)"; fi
@@ -249,11 +249,28 @@ PY
       else bad "executor $HARNESS_EXECUTOR: CLI not found (install it, or set HARNESS_EXECUTOR_BIN)"; fi
       for f in $EXECUTOR_FILES; do [[ -f "$f" ]] || warn "$f missing (re-run install.sh)"; done
     else bad "unknown HARNESS_EXECUTOR '${HARNESS_EXECUTOR:-}'"; fi
+    JS_CHECK='
+import json, os, re, sys
+c = sys.argv[1]
+scripts = {}
+if os.path.exists("package.json"):
+    try: scripts = json.load(open("package.json")).get("scripts") or {}
+    except ValueError: pass
+m = re.match(r"^(?:npm run|npm|pnpm run|pnpm|yarn run|yarn|bun run)\s+([\w:.-]+)", c)
+if m and m.group(1) not in ("exec", "x", "install", "ci", "dlx"):
+    if m.group(1) not in scripts:
+        print("script %r is not in package.json" % m.group(1)); sys.exit(1)
+m = re.match(r"^(?:npx(?:\s+-\S+)*|pnpm exec|yarn exec|bunx)\s+([\w@/.-]+)", c)
+if m and not os.path.exists(os.path.join("node_modules", ".bin", m.group(1))):
+    print("%r is not installed in node_modules (run your package install)" % m.group(1)); sys.exit(1)
+'
     for k in HARNESS_TYPECHECK_CMD HARNESS_LINT_CMD HARNESS_TEST_CMD HARNESS_BUILD_CMD HARNESS_LINT_FILES_CMD; do
       eval "c=\"\${$k:-}\""
       [[ -z "$c" ]] && { ok "$k empty (skipped)"; continue; }
       w="${c%% *}"
-      if command -v "$w" >/dev/null 2>&1 || [[ -x "$w" ]]; then ok "$k: $w found"; else warn "$k: '$w' not found on PATH"; fi
+      if ! command -v "$w" >/dev/null 2>&1 && [[ ! -x "$w" ]]; then warn "$k: '$w' not found on PATH"; continue; fi
+      # JS package-manager commands: the script or tool must exist in this project.
+      if MISSING="$(python3 -c "$JS_CHECK" "$c")"; then ok "$k: $c"; else warn "$k: $MISSING"; fi
     done
     [[ "$(git config --get core.hooksPath || true)" == .harness/githooks ]] && ok "git hooks active" \
       || warn "core.hooksPath is not .harness/githooks (re-run install.sh in this clone)"

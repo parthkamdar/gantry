@@ -149,6 +149,65 @@ test_doctor_healthy_and_broken() {
   wp doctor; assert_eq "$CODE" 1 && assert_contains "$OUT" "unknown HARNESS_EXECUTOR 'nope'"
 }
 
+# Install into a bare project with the given files; leaves the detected config in $P.
+detect_in() {  # name, then file=content pairs
+  P="$SCRATCH/p/$1"; shift; mkdir -p "$P"; cd "$P" || return 1
+  git init -q -b main
+  local kv; for kv in "$@"; do mkdir -p "$(dirname "${kv%%=*}")"; printf '%s\n' "${kv#*=}" > "${kv%%=*}"; done
+  git add -A && git commit -qm init && "$HARNESS/install.sh" "$P" > "$SCRATCH/out.txt" 2>&1
+}
+
+test_detect_npm_scripts_only() {
+  detect_in npm 'package.json={"scripts":{"test":"node --test","build":"tsc"},"devDependencies":{"eslint":"9"}}' || return 1
+  assert_contains harness.config 'HARNESS_TEST_CMD='"'"'npm test'"'" &&
+    assert_contains harness.config 'HARNESS_BUILD_CMD='"'"'npm run build'"'" &&
+    assert_contains harness.config 'HARNESS_TYPECHECK_CMD='"''" &&
+    assert_contains harness.config 'HARNESS_LINT_FILES_CMD='"'"'npx --no eslint'"'" &&
+    assert_contains "$SCRATCH/out.txt" "npm project — gate runs: npm test, npm run build"
+}
+
+test_detect_pnpm() {
+  detect_in pnpm 'package.json={"scripts":{"lint":"eslint ."}}' 'pnpm-lock.yaml=lockfileVersion: 9' || return 1
+  assert_contains harness.config 'HARNESS_LINT_CMD='"'"'pnpm run lint'"'"
+}
+
+test_detect_python_go_unknown() {
+  detect_in py 'pyproject.toml=[tool.pytest.ini_options]' || return 1
+  assert_contains harness.config "python3 -m pytest -q" || return 1
+  detect_in go 'go.mod=module x' || return 1
+  assert_contains harness.config "go test ./..." || return 1
+  detect_in none 'README=hi' || return 1
+  assert_contains "$SCRATCH/out.txt" "no gate commands found"
+}
+
+test_detect_keeps_existing_config() {
+  new_project p || return 1
+  echo '{"scripts":{"test":"x"}}' > package.json
+  "$HARNESS/install.sh" "$P" >/dev/null || return 1
+  assert_contains harness.config 'for t in src/*.test.sh'
+}
+
+test_gate_checks_never_prompt() {
+  new_project p || return 1
+  # A check that waits for input must fail at once, even when the caller's stdin stays open.
+  config_on_main HARNESS_LINT_CMD "'read answer; [ \"\$answer\" = y ]'"
+  to_impl || return 1
+  write_impl
+  local t0=$SECONDS fifo="$SCRATCH/stdin.fifo" writer
+  mkfifo "$fifo"; sleep 60 > "$fifo" & writer=$!
+  .harness/wp.sh verify WP-001 impl < "$fifo" > "$SCRATCH/out.txt" 2>&1; CODE=$?; OUT="$SCRATCH/out.txt"
+  kill "$writer" 2>/dev/null; rm -f "$fifo"
+  assert_eq "$CODE" 1 && assert_contains "$OUT" "lint=fail" &&
+    { [[ $((SECONDS - t0)) -lt 20 ]] || fail "gate waited on stdin"; }
+}
+
+test_doctor_flags_missing_script() {
+  new_project p || return 1
+  echo '{"scripts":{"test":"x"}}' > package.json
+  config_on_main HARNESS_BUILD_CMD "'npm run build'"
+  wp doctor; assert_contains "$OUT" "script 'build' is not in package.json"
+}
+
 # --- lifecycle ----------------------------------------------------------------------------
 test_lifecycle_happy_path() {
   new_project p || return 1
@@ -336,6 +395,15 @@ test_adapter_antigravity_command() {
   for a in --dangerously-skip-permissions some-model --print "packages/WP-001.md as Thread A"; do
     assert_contains "$SCRATCH/args" "$a" || return 1
   done
+}
+
+test_adapter_default_executor() {
+  new_project p || return 1
+  sed -i.bak '/^HARNESS_EXECUTOR=/d' harness.config && rm -f harness.config.bak
+  git commit -qam "no executor key"
+  wp doctor; assert_contains "$OUT" "executor antigravity" || return 1
+  echo 'HARNESS_OPENCODE_MODEL="opencode/x"' >> harness.config; git commit -qam "legacy key"
+  wp doctor; assert_contains "$OUT" "executor opencode"
 }
 
 test_adapter_opencode_install_config() {

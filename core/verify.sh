@@ -124,7 +124,9 @@ run_check() {  # name, cmd → pass|fail|skipped
   local name="$1" cmd="$2"
   [[ -z "$cmd" ]] && { echo skipped; return; }
   # Own subshell: an "exit" inside the command must not end run_check before it reports.
-  if ( eval "$cmd" ) > "$LOGDIR/$name.log" 2>&1; then echo pass; else echo fail; fi
+  # No stdin and npm_config_yes=false: a check can never wait on a prompt, and npx fails fast
+  # instead of downloading a tool the project doesn't have.
+  if ( export npm_config_yes=false CI=1; eval "$cmd" ) < /dev/null > "$LOGDIR/$name.log" 2>&1; then echo pass; else echo fail; fi
 }
 
 TC=skipped; LN=skipped; TS=skipped; BD=skipped

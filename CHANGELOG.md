@@ -5,6 +5,24 @@ a breaking change to `harness.config`, the package format or the `wp.sh` command
 major version. Each release is a git tag (`v1.0.0`); install one with
 `./install.sh --version v1.0.0 <project>`.
 
+## 1.1.0 — unreleased
+
+Out-of-the-box fixes, from a fresh-install trial on a plain Node project.
+
+### Changed
+- The default executor is now Antigravity CLI (`agy`). A config with no `HARNESS_EXECUTOR`
+  that still uses `HARNESS_OPENCODE_*` keys keeps opencode.
+- `install.sh` detects the gate commands a project already has (npm/pnpm/yarn/bun scripts,
+  pytest/ruff/mypy, Go, Cargo) instead of seeding npm defaults that may not exist.
+- `wp.sh doctor` checks that npm scripts and npx tools exist in the project, and an
+  uncommitted `harness.config` is a warning, not a failure.
+- The executor contract says to run every command in the foreground.
+
+### Fixed
+- Gate checks could wait on a prompt or download a tool: with no eslint in the project, the
+  default `npx eslint` asked to install it (hanging an executor's self-check) or installed it
+  from the network. Checks now run with no stdin and `npm_config_yes=false`.
+
 ## 1.0.0 — 2026-12-02
 
 First public release.

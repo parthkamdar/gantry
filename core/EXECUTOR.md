@@ -63,6 +63,9 @@ tidied nearby files has failed, because its diff can no longer be verified cheap
 
 ## Completion protocol
 
+Run every command in the foreground and wait for it. Never start background processes,
+watchers or dev servers: an unattended run only ends when they do.
+
 1. Self-check: run `.harness/verify.sh WP-NNN tests` (Thread A) or
    `.harness/verify.sh WP-NNN impl` (Thread B), and read
    `.verify/WP-NNN/<mode>/review-bundle.md`. Thread A should see `pass`. Its tests are
