@@ -1,7 +1,7 @@
 ---
 name: diagnoser
 description: Diagnoses a FAILED work package (status fail, not void) and returns root cause plus the minimal package fix. Use after the verifier reports a fail.
-# Installed by the agent harness (.harness/agents). Edit there, not here; install --update overwrites.
+# Installed by Gantry (.gantry/agents). Edit there, not here; install --update overwrites.
 model: sonnet
 tools: Read, Grep, Glob, Bash
 ---

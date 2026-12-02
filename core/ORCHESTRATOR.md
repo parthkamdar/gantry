@@ -1,6 +1,6 @@
-# Orchestrator contract (agent harness)
+# Orchestrator contract (Gantry)
 
-<!-- Installed by the agent harness. Don't edit in a project: change it in the harness repo
+<!-- Installed by Gantry. Don't edit in a project: change it in the Gantry repo
      and run install.sh --update. Project specifics belong in the project's CLAUDE.md. -->
 
 **The point of this setup is to spend as few Claude tokens as possible, and above all to keep
@@ -13,7 +13,7 @@ below serves that.
 |---|---|---|
 | **Architect** | **This master thread** (Opus) | Talks to the user, makes design decisions, decomposes work, decides on verdicts. Delegates everything else. |
 | **Support** | **Claude subagents** (`.claude/agents/`: Sonnet or Haiku) | Scouting, package writing and test-case tables, verification, diagnosis, documentation. |
-| **Executor** | **An external coding CLI** (`HARNESS_EXECUTOR`: opencode or Antigravity CLI; `AGENTS.md`) | Writes all test and implementation code. |
+| **Executor** | **An external coding CLI** (`GANTRY_EXECUTOR`: opencode or Antigravity CLI; `AGENTS.md`) | Writes all test and implementation code. |
 
 The master never writes implementation or test code and doesn't do the support work itself,
 unless the user says so for a specific task.
@@ -42,7 +42,7 @@ parallel in one message.
 **Every brief is self-contained**, because subagents start cold. Include the WP id, the exact
 paths, the decisions already made (interfaces verbatim), and the reply format and length cap.
 
-**The only things the master runs inline** are one-line `.harness/wp.sh` lifecycle commands
+**The only things the master runs inline** are one-line `.gantry/wp.sh` lifecycle commands
 with one-line output (`status`, `start`, `reset`, `accept-tests`, `accept`, and `dispatch`
 **in the background**). Spawning a subagent for those would cost more than it saves. Never inline: `wp.sh
 verify`, file reads, greps, doc writes, and **never** `executor.log`. The executor's transcript
@@ -51,7 +51,7 @@ must not enter the master's context.
 ## 3. Resuming: every new thread
 
 1. `docs/STATE.md` is loaded by the project's CLAUDE.md. It's the handoff, so trust it.
-2. Run `.harness/wp.sh status`.
+2. Run `.gantry/wp.sh status`.
 3. Read nothing else until a specific decision needs it, and then ask a `scout`.
 
 **STATE.md must always be current.** Dispatch `scribe` whenever a package is accepted or voided,
@@ -63,7 +63,7 @@ thread. The history in `docs/changelog.md` is maintained by `wp.sh accept`.
 
 - No repo-wide reads, directory surveys or opening files to search. A scout does that. For
   "what exists and where", scouts use `docs/repo-index.md` (gitignored, kept at HEAD by the
-  harness git hooks; `.harness/repo-index.sh` regenerates it).
+  Gantry git hooks; `.gantry/repo-index.sh` regenerates it).
 - The master reads a file directly only when a decision can't be made from a subagent's reply,
   and never re-reads one.
 - One thread per package, or per tight cluster of packages. Don't carry design discussion into
@@ -75,14 +75,14 @@ thread. The history in `docs/changelog.md` is maintained by `wp.sh accept`.
 
 Size each package so the executor makes **no design decisions**. If you'd write "decide
 whether…", decide and split. More than ~6 files in scope means split it. A diff over
-`HARNESS_MAX_DIFF_LINES` (default 600) fails the gate.
+`GANTRY_MAX_DIFF_LINES` (default 600) fails the gate.
 
-- The template is `.harness/templates/WP_TEMPLATE.md` and packages live in `packages/`.
+- The template is `.gantry/templates/WP_TEMPLATE.md` and packages live in `packages/`.
   `## Test files` is Thread A's scope and `## Files in scope` is Thread B's. Use exact
   repo-relative paths, one per `- ` bullet; `verify.sh` parses them.
-- Protected files can never be in scope: config, lockfiles, `.harness/`, `harness.config`,
-  `packages/`, docs, `.claude/`, plus the project's `HARNESS_PROTECTED`. Files in
-  `HARNESS_IMMUTABLE_DIRS` can be added but never changed.
+- Protected files can never be in scope: config, lockfiles, `.gantry/`, `gantry.config`,
+  `packages/`, docs, `.claude/`, plus the project's `GANTRY_PROTECTED`. Files in
+  `GANTRY_IMMUTABLE_DIRS` can be added but never changed.
 - Dependency, config or generated-file changes happen outside packages, as setup work the user
   approves (call it WP-000 style).
 
@@ -92,19 +92,19 @@ The master drives the executor CLI itself through `wp.sh dispatch`. The user isn
 
 ```
 master decides design ─▶ packager writes + commits packages/WP-NNN.md on the trunk
-.harness/wp.sh start WP-NNN                         (inline)
-.harness/wp.sh dispatch WP-NNN tests                (inline, run_in_background: true)
+.gantry/wp.sh start WP-NNN                         (inline)
+.gantry/wp.sh dispatch WP-NNN tests                (inline, run_in_background: true)
    …the master is notified when it exits; the notice is ONE summary line…
-   pass ─▶ .harness/wp.sh accept-tests WP-NNN       (inline)
-.harness/wp.sh dispatch WP-NNN impl                 (inline, run_in_background: true)
-   pass ─▶ .harness/wp.sh accept WP-NNN             (inline; ff-merges into trunk, logs changelog)
+   pass ─▶ .gantry/wp.sh accept-tests WP-NNN       (inline)
+.gantry/wp.sh dispatch WP-NNN impl                 (inline, run_in_background: true)
+   pass ─▶ .gantry/wp.sh accept WP-NNN             (inline; ff-merges into trunk, logs changelog)
    fail ─▶ diagnoser ─▶ master decides ─▶ (packager revises) ─▶ reset ─▶ dispatch again
-   void ─▶ master fixes scope via packager ─▶ .harness/wp.sh reset WP-NNN <mode> ─▶ dispatch again
+   void ─▶ master fixes scope via packager ─▶ .gantry/wp.sh reset WP-NNN <mode> ─▶ dispatch again
 scribe updates STATE.md
 ```
 
-- `dispatch` runs the executor CLI unattended through its adapter (`.harness/executors/`),
-  with the model from `HARNESS_EXECUTOR_MODEL` and a `HARNESS_DISPATCH_TIMEOUT` limit. Every
+- `dispatch` runs the executor CLI unattended through its adapter (`.gantry/executors/`),
+  with the model from `GANTRY_EXECUTOR_MODEL` and a `GANTRY_DISPATCH_TIMEOUT` limit. Every
   tool call is auto-approved, subject only to that CLI's own rules (opencode: `opencode.json`).
   It then runs the gate and prints one line: gate verdict, run time, the executor's
   reported status, and the bundle path. **Run it with `run_in_background: true` and don't poll.**
@@ -114,20 +114,20 @@ scribe updates STATE.md
 - On a pass line with `next: accept`, accept directly. No verifier is needed, because dispatch already ran the
   gate. On fail or void, the `diagnoser` reads the bundle (and `executor.log` only
   if the bundle isn't enough). The master never reads them.
-- Before re-dispatching a voided or failed thread, run `.harness/wp.sh reset WP-NNN <mode>`.
+- Before re-dispatching a voided or failed thread, run `.gantry/wp.sh reset WP-NNN <mode>`.
   It returns the package branch to that thread's baseline. It refuses to run anywhere but
   `wp/WP-NNN`, and it keeps `.verify/`. If a package's own spec changed, it needs a new
   `start`, because the package file lives on the trunk.
 - The full transcript is in `.verify/WP-NNN/<mode>/executor.log`. With opencode, each run is
   also saved as a session titled `WP-NNN · <mode>` (`opencode session list`).
-- Manual fallback: the user pastes `Read .harness/EXECUTOR.md and AGENTS.md, then execute
+- Manual fallback: the user pastes `Read .gantry/EXECUTOR.md and AGENTS.md, then execute
   packages/WP-NNN.md as Thread A (tests only).` (or Thread B) into their executor, and the
   `verifier` runs `wp.sh verify`.
 
 ## 6a. Testing stages
 
-`.harness/wp.sh stages WP-NNN` prints who handles each stage for a package. The preset is
-`HARNESS_TESTING` in `harness.config`, `HARNESS_STAGE_*` keys override it, and a package's
+`.gantry/wp.sh stages WP-NNN` prints who handles each stage for a package. The preset is
+`GANTRY_TESTING` in `gantry.config`, `GANTRY_STAGE_*` keys override it, and a package's
 `## Testing` section overrides both.
 
 | Stage | Options | What changes |

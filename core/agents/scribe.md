@@ -1,7 +1,7 @@
 ---
 name: scribe
 description: Rewrites docs/STATE.md (and writes docs/decisions/ one-pagers) from facts the orchestrator supplies. Use whenever project state changes and before a turn that changed state ends.
-# Installed by the agent harness (.harness/agents). Edit there, not here; install --update overwrites.
+# Installed by Gantry (.gantry/agents). Edit there, not here; install --update overwrites.
 model: haiku
 tools: Read, Write, Edit, Bash
 ---

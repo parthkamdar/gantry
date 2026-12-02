@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" role="img" aria-labelledby="t d">
-  <title id="t">agent-harness</title>
+  <title id="t">gantry</title>
   <desc id="d">Claude Code is the architect: it decides and delegates, and never writes code. An executor CLI, Antigravity or opencode, writes every line. A gate judges each change from git. Claude gets one summary line back, never a diff.</desc>
 
   <defs>
@@ -38,7 +38,7 @@
   <rect x="0.5" y="0.5" width="1199" height="479" rx="21.5" fill="none" stroke="#ffffff" stroke-opacity="0.10"/>
 
   <!-- title -->
-  <text x="600" y="96" text-anchor="middle" font-size="68" font-weight="800" fill="url(#title)" style="letter-spacing:-0.02em">agent-harness</text>
+  <text x="600" y="96" text-anchor="middle" font-size="68" font-weight="800" fill="url(#title)" style="letter-spacing:-0.02em">gantry</text>
   <text x="600" y="144" text-anchor="middle" font-size="28" fill="#cbd5e1">Claude decides. A cheap CLI types. Git keeps everyone honest.</text>
 
   <!-- card 1: architect -->

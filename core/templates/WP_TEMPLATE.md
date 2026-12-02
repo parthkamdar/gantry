@@ -14,7 +14,7 @@
 
 ## Files explicitly out of scope
 <Adjacent files the executor might be tempted to touch, and why they stay untouched.
-Config, lockfiles, scripts, docs and harness.config entries are protected automatically.>
+Config, lockfiles, scripts, docs and gantry.config entries are protected automatically.>
 
 ## Interfaces (fixed — do not redesign)
 ```ts
@@ -36,12 +36,12 @@ untested.>
 <What throws, what returns an error value, what is shown to the user, what is silent.>
 
 ## Done criteria
-- `.harness/wp.sh verify WP-NNN tests` → pass
-- `.harness/wp.sh verify WP-NNN impl` → pass
+- `.gantry/wp.sh verify WP-NNN tests` → pass
+- `.gantry/wp.sh verify WP-NNN impl` → pass
 - <Any other binary check>
 
 ## Testing
-<!-- Optional: override harness.config's testing stages for this package only, one per bullet,
+<!-- Optional: override gantry.config's testing stages for this package only, one per bullet,
      e.g. "- review: human" or "- tests: skip". Delete the section if unused. -->
 
 ## Human review

@@ -1,6 +1,6 @@
-# Executor contract (agent harness)
+# Executor contract (Gantry)
 
-<!-- Installed by the agent harness. Every dispatch prompt tells the executor to read this file
+<!-- Installed by Gantry. Every dispatch prompt tells the executor to read this file
      first (opencode also loads it via opencode.json "instructions").
      Project specifics live in the project's AGENTS.md and docs/conventions.md. -->
 
@@ -35,7 +35,7 @@ The prompt says **Thread A** or **Thread B**.
 2. Thread B never modifies test files.
 3. Never add, remove or upgrade a dependency, and never run package-manager install, add,
    remove or update commands. If the package can't be done without one, stop and report it.
-4. Never touch config, lockfiles, `.harness/`, `harness.config`, `packages/`, `docs/`,
+4. Never touch config, lockfiles, `.gantry/`, `gantry.config`, `packages/`, `docs/`,
    `AGENTS.md`, `CLAUDE.md`, or any file the project lists as protected or immutable.
 5. Never introduce test skips or focuses, `any`, `@ts-ignore`, `@ts-expect-error`,
    `eslint-disable`, `# type: ignore`, commented-out assertions or weakened tests.
@@ -66,8 +66,8 @@ tidied nearby files has failed, because its diff can no longer be verified cheap
 Run every command in the foreground and wait for it. Never start background processes,
 watchers or dev servers: an unattended run only ends when they do.
 
-1. Self-check: run `.harness/verify.sh WP-NNN tests` (Thread A) or
-   `.harness/verify.sh WP-NNN impl` (Thread B), and read
+1. Self-check: run `.gantry/verify.sh WP-NNN tests` (Thread A) or
+   `.gantry/verify.sh WP-NNN impl` (Thread B), and read
    `.verify/WP-NNN/<mode>/review-bundle.md`. Thread A should see `pass`. Its tests are
    linted, not run.
 2. If it fails, fix **your own** files and retry. After two failed attempts on the same cause,
