@@ -36,9 +36,16 @@ The goal is a Claude thread that stays small, so a long project doesn't burn thr
 ### Try it
 
 ```bash
+# 1. Download the harness (once per machine)
 git clone https://github.com/parthkamdar/multi-agent-harness.git ~/agent-harness
+
+# 2. Install it into your project (safe to re-run, and it's how you update)
 ~/agent-harness/install.sh /path/to/your/project
+
+# 3. Move into your project
 cd /path/to/your/project
+
+# 4. Check the prerequisites, the gate commands and the executor CLI
 .harness/wp.sh doctor
 ```
 
@@ -46,11 +53,7 @@ Then start Claude Code in that project and describe what you want built. The ful
 [Get started](#get-started).
 
 > [!NOTE]
-> **Status: v1.** The orchestrator must be Claude Code. Executors: Antigravity CLI (the default)
-> and opencode. Executors run unattended with auto-approval, so read the
-> [safety model](#safety-model) before your first run.
-
-<br>
+> **Status: v1.**  The orchestrator must be Claude Code. Executors: Antigravity CLI (the default) and opencode. Executors run unattended with auto-approval, so read the [safety model](#safety-model) before your first run.
 
 ---
 
@@ -266,7 +269,10 @@ flowchart LR
 ### Install
 
 ```bash
+# Download the harness to ~/agent-harness (once per machine)
 git clone https://github.com/parthkamdar/multi-agent-harness.git ~/agent-harness
+
+# Copy the scripts, subagents and starter files into your project
 ~/agent-harness/install.sh /path/to/your/project
 ```
 
@@ -300,19 +306,26 @@ subagent commits `packages/WP-001.md` on the trunk:
 ```markdown
 # WP-001: slugify titles for URLs
 
+<!-- Line 1 becomes the commit and changelog title. -->
+
 ## Objective
+<!-- What exists after this package that didn't before: the outcome, not the steps. -->
 A pure function that turns a post title into a URL slug.
 
 ## Test files
+<!-- Thread A: the only files the executor may write while it writes the tests. -->
 - `src/lib/slugify.test.ts`
 
 ## Files in scope
+<!-- Thread B: the only files the executor may write while it implements. -->
 - `src/lib/slugify.ts`
 
 ## Interfaces (fixed — do not redesign)
+<!-- Exact signatures. The executor implements them as written. -->
 export function slugify(title: string): string;
 
 ## Test case table
+<!-- Every behaviour the tests must cover. Anything left out here goes untested. -->
 | # | Input | Expected |
 |---|-------|----------|
 | 1 | "Hello World" | "hello-world" |
@@ -323,10 +336,10 @@ export function slugify(title: string): string;
 Claude then runs these, each printing one line (preset `balanced`):
 
 ```
-$ .harness/wp.sh start WP-001
+$ .harness/wp.sh start WP-001           # branch wp/WP-001 off the trunk, tag baseline
 started WP-001 on branch wp/WP-001 — dispatch Thread A (tests)
 
-$ .harness/wp.sh dispatch WP-001 tests        # in the background
+$ .harness/wp.sh dispatch WP-001 tests  # run Thread A in the background, then gate it
 WP-001 tests: gate pass (exit 0) · antigravity exit 0, 56s · executor reported: complete · … · next: test-reviewer, then approve-tests …
 ```
 
@@ -334,10 +347,10 @@ The `test-reviewer` answers `verdict: approve`, so Claude runs `approve-tests` a
 `accept-tests`, then:
 
 ```
-$ .harness/wp.sh dispatch WP-001 impl
+$ .harness/wp.sh dispatch WP-001 impl   # run Thread B on the frozen tests, then gate it
 WP-001 impl: gate pass (exit 0) · antigravity exit 0, 47s · executor reported: complete · … · next: accept
 
-$ .harness/wp.sh accept WP-001
+$ .harness/wp.sh accept WP-001          # fast-forward into the trunk and log it
 accepted WP-001 into main (3f2c1ab) — dispatch scribe to update docs/STATE.md
 ```
 
@@ -379,30 +392,43 @@ The settings you're most likely to touch:
 
 **Pick the executor and model**
 ```bash
-HARNESS_EXECUTOR="opencode"                    # antigravity (default) | opencode
-HARNESS_EXECUTOR_MODEL="opencode/<model-id>"   # list models: agy models | opencode models
+# Which CLI writes the code: antigravity (the default) or opencode
+HARNESS_EXECUTOR="opencode"
+
+# Which model that CLI uses. List the options with `agy models` or `opencode models`
+HARNESS_EXECUTOR_MODEL="opencode/<model-id>"
 ```
 
 **Choose how hands-on you are** (details under [Testing modes](#testing-modes))
 ```bash
-HARNESS_TESTING="balanced"          # autopilot | balanced | hands-on
-HARNESS_STAGE_ACCEPT="human"        # optional per-stage override of the preset
+# The preset: autopilot, balanced (the default) or hands-on
+HARNESS_TESTING="balanced"
+
+# Optional: override one stage of the preset. Here, you accept changes into the trunk yourself
+HARNESS_STAGE_ACCEPT="human"
 ```
 
 **Say what the executor may never touch**
 ```bash
-HARNESS_PROTECTED="scripts/deploy.sh infra/*"   # extra globs no package may change
-HARNESS_IMMUTABLE_DIRS="db/migrations"          # files may be added, never changed
+# Extra file globs that no package may change (space-separated)
+HARNESS_PROTECTED="scripts/deploy.sh infra/*"
+
+# Directories where files may be added but never modified, such as applied migrations
+HARNESS_IMMUTABLE_DIRS="db/migrations"
 ```
 
 **Point the gate at your commands** (the installer fills these in; an empty command is skipped)
 ```bash
+# The command the gate runs for its test check
 HARNESS_TEST_CMD="pytest -q"
+
+# An empty command skips that check, so this project has no build step in the gate
 HARNESS_BUILD_CMD=""
 ```
 
 **Change a subagent's model**
 ```bash
+# Run the scout on Sonnet and the packager on Opus instead of their defaults
 HARNESS_AGENT_MODELS="scout=sonnet packager=opus"
 ```
 
@@ -426,8 +452,9 @@ A single package can override any stage in its own `## Testing` section:
 
 ```markdown
 ## Testing
-- tests: human
-- review: human
+<!-- Overrides the harness.config testing stages for this package only. -->
+- tests: human     <!-- you write the test files yourself -->
+- review: human    <!-- you review them before they freeze -->
 ```
 
 `wp.sh` enforces each stage it can see:
@@ -518,17 +545,25 @@ yours.
 Create `core/executors/<name>.sh` with three functions and one variable:
 
 ```bash
-EXECUTOR_FILES=""   # config files executor_install generates, for the installer to report
+# Config files that executor_install generates, so the installer can report them
+EXECUTOR_FILES=""
 
-executor_bin() { executor_find mycli "$HOME/.mycli/bin/mycli"; }   # path, or return 1
+# Print the CLI's path (HARNESS_EXECUTOR_BIN, then PATH, then its usual install spot),
+# or return 1 if it isn't installed
+executor_bin() { executor_find mycli "$HOME/.mycli/bin/mycli"; }
 
-executor_command() {  # $1 prompt, $2 title → fill EXEC_CMD with one unattended run
+# Build the command for one unattended run. $1 is the prompt and $2 is a run title
+executor_command() {
+  # The CLI plus the flags that make it run without asking for permission
   EXEC_CMD=("$(executor_bin)" --non-interactive --yes)
+  # Pass the configured model, if there is one
   [[ -n "$HARNESS_EXECUTOR_MODEL" ]] && EXEC_CMD+=(--model "$HARNESS_EXECUTOR_MODEL")
+  # The prompt goes last
   EXEC_CMD+=("$1")
 }
 
-executor_install() { :; }   # runs in the project dir; write the CLI's permission config here
+# Runs in the project directory. Write the CLI's permission config here, if it has one
+executor_install() { :; }
 ```
 
 Then:
@@ -584,6 +619,7 @@ docs/decisions/       design decisions
 Run the self-tests before every change:
 
 ```bash
+# Run the harness's own self-tests (CI runs the same ones on Linux and macOS)
 tests/run.sh
 ```
 
