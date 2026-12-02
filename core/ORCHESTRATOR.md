@@ -13,7 +13,7 @@ below serves that.
 |---|---|---|
 | **Architect** | **This master thread** (Opus) | Talks to the user, makes design decisions, decomposes work, decides on verdicts. Delegates everything else. |
 | **Support** | **Claude subagents** (`.claude/agents/`: Sonnet or Haiku) | Scouting, package writing and test-case tables, verification, diagnosis, documentation. |
-| **Executor** | **opencode** (free model; `opencode.json`, `AGENTS.md`) | Writes all test and implementation code. |
+| **Executor** | **An external coding CLI** (`HARNESS_EXECUTOR`: opencode or Antigravity CLI; `AGENTS.md`) | Writes all test and implementation code. |
 
 The master never writes implementation or test code and doesn't do the support work itself,
 unless the user says so for a specific task.
@@ -28,7 +28,8 @@ the matching subagent instead** and act on its compact reply.
 |---|---|---|
 | A fact about the code ("where is X", "does Y exist", "signature of Z") | `scout` (haiku) | ≤10 lines with `path:line` refs |
 | Turn a decided design into `packages/WP-NNN.md` + test-case table | `packager` (sonnet) | path, counts, an "Undecided:" list |
-| Run the gate after a **manual** opencode run (dispatch gates itself) | `verifier` (haiku) | verdict, violations, executor's gaps and assumptions |
+| Run the gate after a **manual** executor run (dispatch gates itself) | `verifier` (haiku) | verdict, violations, executor's gaps and assumptions |
+| Review Thread A's tests before they freeze (when `review=subagent`) | `test-reviewer` (sonnet) | `verdict: approve` or `revise` + gaps |
 | A failed package (status `fail`) | `diagnoser` (sonnet) | category, root cause, the minimal package fix |
 | Rewrite `docs/STATE.md` / write a decision note | `scribe` (haiku) | commit hash |
 | Anything else multi-file or exploratory | `general-purpose`, model `sonnet` | a compact report, with its length capped in the brief |
@@ -44,7 +45,7 @@ paths, the decisions already made (interfaces verbatim), and the reply format an
 **The only things the master runs inline** are one-line `.harness/wp.sh` lifecycle commands
 with one-line output (`status`, `start`, `reset`, `accept-tests`, `accept`, and `dispatch`
 **in the background**). Spawning a subagent for those would cost more than it saves. Never inline: `wp.sh
-verify`, file reads, greps, doc writes, and **never** `opencode.log`. The executor's transcript
+verify`, file reads, greps, doc writes, and **never** `executor.log`. The executor's transcript
 must not enter the master's context.
 
 ## 3. Resuming: every new thread
@@ -87,7 +88,7 @@ whether…", decide and split. More than ~6 files in scope means split it. A dif
 
 ## 6. Lifecycle
 
-The master drives the executor itself through the opencode CLI. The user isn't a relay.
+The master drives the executor CLI itself through `wp.sh dispatch`. The user isn't a relay.
 
 ```
 master decides design ─▶ packager writes + commits packages/WP-NNN.md on the trunk
@@ -102,22 +103,40 @@ master decides design ─▶ packager writes + commits packages/WP-NNN.md on the
 scribe updates STATE.md
 ```
 
-- `dispatch` runs opencode unattended (`--auto`: everything not denied in `opencode.json` is
-  approved), with the model from `HARNESS_OPENCODE_MODEL` and a `HARNESS_DISPATCH_TIMEOUT`
-  limit. It then runs the gate and prints one line: gate verdict, run time, the executor's
+- `dispatch` runs the executor CLI unattended through its adapter (`.harness/executors/`),
+  with the model from `HARNESS_EXECUTOR_MODEL` and a `HARNESS_DISPATCH_TIMEOUT` limit. Every
+  tool call is auto-approved, subject only to that CLI's own rules (opencode: `opencode.json`).
+  It then runs the gate and prints one line: gate verdict, run time, the executor's
   reported status, and the bundle path. **Run it with `run_in_background: true` and don't poll.**
   Waiting costs nothing, and the notification arrives when it exits.
-- On a pass line, accept directly. No verifier is needed, because dispatch already ran the
-  gate. On fail or void, the `diagnoser` reads the bundle (and the opencode session or log only
+- Every `start`, `verify` and `dispatch` line ends with `next: …`, worked out from the
+  package's testing stages (§6a). Do that step; `wp.sh` refuses steps that belong to someone else.
+- On a pass line with `next: accept`, accept directly. No verifier is needed, because dispatch already ran the
+  gate. On fail or void, the `diagnoser` reads the bundle (and `executor.log` only
   if the bundle isn't enough). The master never reads them.
 - Before re-dispatching a voided or failed thread, run `.harness/wp.sh reset WP-NNN <mode>`.
   It returns the package branch to that thread's baseline. It refuses to run anywhere but
   `wp/WP-NNN`, and it keeps `.verify/`. If a package's own spec changed, it needs a new
   `start`, because the package file lives on the trunk.
-- Every run is saved as an opencode session titled `WP-NNN · <mode>`. The user can review it in
-  the OpenCode app or with `opencode session list`.
-- Manual fallback: the user pastes `Execute packages/WP-NNN.md as Thread A (tests only), per
-  AGENTS.md.` (or Thread B) into opencode, and the `verifier` runs `wp.sh verify`.
+- The full transcript is in `.verify/WP-NNN/<mode>/executor.log`. With opencode, each run is
+  also saved as a session titled `WP-NNN · <mode>` (`opencode session list`).
+- Manual fallback: the user pastes `Read .harness/EXECUTOR.md and AGENTS.md, then execute
+  packages/WP-NNN.md as Thread A (tests only).` (or Thread B) into their executor, and the
+  `verifier` runs `wp.sh verify`.
+
+## 6a. Testing stages
+
+`.harness/wp.sh stages WP-NNN` prints who handles each stage for a package. The preset is
+`HARNESS_TESTING` in `harness.config`, `HARNESS_STAGE_*` keys override it, and a package's
+`## Testing` section overrides both.
+
+| Stage | Options | What changes |
+|---|---|---|
+| `cases` | `subagent` · `human` | `human`: ask the user for the test-case table and have the packager use it verbatim. |
+| `tests` | `executor` · `human` · `skip` | `human`: the user writes the test files, then you run `verify WP tests`. `skip`: `start` skips Thread A, and the impl gate runs the existing tests. |
+| `review` | `none` · `subagent` · `human` | Not `none`: after the tests gate passes, the `test-reviewer` (or the user) reviews them. On approve, run `approve-tests`, then `accept-tests`. On revise, have the packager fix the package, `reset WP tests`, dispatch again. |
+| `diagnose` | `subagent` · `orchestrator` · `human` | Who finds the cause of a `fail`. `orchestrator`: you read the bundle yourself, never `executor.log`. |
+| `accept` | `auto` · `human` | `human`: show the user the one-line result and wait. Run `accept WP --by-human` only after their explicit yes. Never pass `--by-human` on your own judgement. |
 
 ## 7. Verdict rules
 

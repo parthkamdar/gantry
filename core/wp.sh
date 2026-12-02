@@ -4,36 +4,65 @@
 # orchestrator spends tokens on decisions, not git plumbing. Part of the agent harness.
 #
 #   .harness/wp.sh start  WP-001          branch wp/WP-001 off the trunk, tag the base
-#   .harness/wp.sh dispatch WP-001 tests  run Thread A in opencode unattended, then gate it
-#   .harness/wp.sh verify WP-001 tests    gate Thread A only (after a manual opencode run)
+#   .harness/wp.sh dispatch WP-001 tests  run Thread A in the executor unattended, then gate it
+#   .harness/wp.sh verify WP-001 tests    gate Thread A only (after a manual executor run)
+#   .harness/wp.sh approve-tests WP-001   record that the tests were reviewed (review stage on)
 #   .harness/wp.sh accept-tests WP-001    commit Thread A's tests, tag wp/WP-001/tests
-#   .harness/wp.sh dispatch WP-001 impl   run Thread B in opencode unattended, then gate it
+#   .harness/wp.sh dispatch WP-001 impl   run Thread B in the executor unattended, then gate it
 #   .harness/wp.sh verify WP-001 impl     gate Thread B only
-#   .harness/wp.sh accept WP-001          commit impl, ff-merge into trunk, log changelog, clean up
+#   .harness/wp.sh accept WP-001 [--by-human]  commit impl, ff-merge into trunk, log changelog
 #   .harness/wp.sh reset WP-001 tests|impl discard the thread's work (back to its baseline) before a re-dispatch
 #   .harness/wp.sh status                 one line per open package
+#   .harness/wp.sh stages WP-001          who handles each testing stage (.harness/stages.sh)
+#   .harness/wp.sh doctor                 check prerequisites, config and the executor CLI
+#
+# Testing stages (HARNESS_TESTING preset, HARNESS_STAGE_* keys, a package's "## Testing"
+# section) decide who writes and reviews tests, who diagnoses and who accepts; wp.sh refuses
+# steps that belong to someone else and ends each summary line with the next step.
 #
 # verify prints the review bundle plus the executor's reported deviations, gaps and
 # assumptions from .verify/<WP>/<mode>/result.md: one call, everything needed.
 #
 # dispatch is meant to run in the background (the orchestrator is notified when it exits).
-# opencode's entire output goes to .verify/<WP>/<mode>/opencode.log and never to stdout:
+# The executor CLI (HARNESS_EXECUTOR, an adapter in .harness/executors/) writes its entire
+# output to .verify/<WP>/<mode>/executor.log and never to stdout:
 # the only output is one summary line, so the executor's transcript never reaches Claude.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 HARNESS_TRUNK="main"
-HARNESS_OPENCODE_BIN=""
-HARNESS_OPENCODE_MODEL=""
 HARNESS_DISPATCH_TIMEOUT=1200
 # shellcheck disable=SC1091
 [[ -f harness.config ]] && source harness.config
 TRUNK="$HARNESS_TRUNK"
+# shellcheck disable=SC1091
+source .harness/stages.sh
 
 die() { echo "wp: $*" >&2; exit 1; }
-need_wp() { [[ "${1:-}" =~ ^WP-[0-9]{3}[a-z]?$ ]] || die "expected an id like WP-001, got '${1:-}'"; }
+need_wp() {  # also validates the package's testing stages, so later lookups can't fail silently
+  [[ "${1:-}" =~ ^WP-[0-9]{3}[a-z]?$ ]] || die "expected an id like WP-001, got '${1:-}'"
+  stage_line "$1" >/dev/null || exit 1
+}
 # Package title without the "# WP-NNN:" prefix.
 title_of() { git show "$TRUNK:packages/$1.md" 2>/dev/null | head -n1 | sed -E 's/^# *(WP-[0-9]+[a-z]?: *)?//'; }
+st() { stage "$1" "$2" || exit 1; }
+# The next step after a gate verdict, per the package's testing stages.
+next_step() {  # WP mode verdict
+  case "$2:$3" in
+    tests:pass) case "$(st "$1" review)" in
+        none) echo "accept-tests" ;;
+        subagent) echo "test-reviewer, then approve-tests (or reset + re-dispatch on revise)" ;;
+        human) echo "the user reviews the tests, then approve-tests" ;; esac ;;
+    impl:pass) case "$(st "$1" accept)" in
+        auto) echo "accept" ;;
+        human) echo "the user decides; on their yes, accept --by-human" ;; esac ;;
+    *:fail) case "$(st "$1" diagnose)" in
+        subagent) echo "diagnoser" ;; orchestrator) echo "the orchestrator diagnoses from the bundle" ;;
+        human) echo "the user diagnoses (bundle path above)" ;; esac ;;
+    *:void) echo "fix the package's scope, reset, dispatch again" ;;
+    *) echo "read the bundle" ;;
+  esac
+}
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -43,8 +72,14 @@ case "$cmd" in
     [[ -z "$(git status --porcelain)" ]] || die "working tree not clean"
     git cat-file -e "$TRUNK:packages/$WP.md" 2>/dev/null || die "commit packages/$WP.md on $TRUNK first"
     git switch -q -c "wp/$WP"
+    TESTS_BY="$(st "$WP" tests)"
     git tag "wp/$WP/base"
-    echo "started $WP on branch wp/$WP — dispatch Thread A (tests)"
+    case "$TESTS_BY" in
+      executor) echo "started $WP on branch wp/$WP — dispatch Thread A (tests)" ;;
+      human) echo "started $WP on branch wp/$WP — tests=human: the user writes the '## Test files', then verify $WP tests" ;;
+      skip) git tag "wp/$WP/tests"
+            echo "started $WP on branch wp/$WP — tests=skip: no Thread A, dispatch Thread B (impl)" ;;
+    esac
     ;;
 
   verify)
@@ -52,11 +87,12 @@ case "$cmd" in
     [[ "$MODE" == tests || "$MODE" == impl ]] || die "mode must be tests|impl"
     if [[ "$MODE" == tests ]]; then BASE="refs/tags/wp/$WP/base"; else BASE="refs/tags/wp/$WP/tests"; fi
     git rev-parse -q --verify "$BASE" >/dev/null || die "missing $BASE"
+    DIR=".verify/$WP/$MODE"
+    [[ "$MODE" == tests ]] && rm -f "$DIR/review.ok"   # new tests need a new review
     set +e
     bash <(git show "$BASE:.harness/verify.sh") "$WP" "$MODE" "$BASE" >/dev/null 2>&1
     CODE=$?
     set -e
-    DIR=".verify/$WP/$MODE"
     [[ -f "$DIR/review-bundle.md" ]] || die "verify.sh produced no bundle (exit $CODE)"
     cat "$DIR/review-bundle.md"
     if [[ -f "$DIR/result.md" ]]; then
@@ -66,6 +102,8 @@ case "$cmd" in
     else
       echo; echo "(no $DIR/result.md from the executor)"
     fi
+    VERDICT="$(sed -n 's/^# .* — \*\*\([a-z]*\)\*\*.*/\1/p' "$DIR/review-bundle.md" | head -1 || true)"
+    echo; echo "next: $(next_step "$WP" "$MODE" "$VERDICT")"
     exit $CODE
     ;;
 
@@ -77,45 +115,61 @@ case "$cmd" in
       git rev-parse -q --verify "refs/tags/wp/$WP/tests" >/dev/null || die "tests not accepted yet (accept-tests first)"
       THREAD="Thread B (implementation)"
     else
+      case "$(st "$WP" tests)" in
+        human) die "tests=human for $WP: the user writes the tests, then run verify $WP tests" ;;
+        skip) die "tests=skip for $WP: there is no Thread A, dispatch impl" ;;
+      esac
       THREAD="Thread A (tests only)"
     fi
-    BIN="$HARNESS_OPENCODE_BIN"
-    [[ -n "$BIN" ]] || BIN="$(command -v opencode 2>/dev/null || true)"
-    [[ -n "$BIN" ]] || BIN="$HOME/.opencode/bin/opencode"
-    [[ -x "$BIN" ]] || die "opencode not found (set HARNESS_OPENCODE_BIN in harness.config)"
+    # shellcheck disable=SC1091
+    source .harness/executors/lib.sh
+    executor_load .harness/executors || die "fix HARNESS_EXECUTOR in harness.config"
+    executor_bin >/dev/null || die "$HARNESS_EXECUTOR CLI not found (install it, or set HARNESS_EXECUTOR_BIN)"
 
     DIR=".verify/$WP/$MODE"; mkdir -p "$DIR"
-    LOG="$DIR/opencode.log"; rm -f "$DIR/result.md" "$DIR/.timeout"
-    PROMPT="Execute packages/$WP.md as $THREAD, per AGENTS.md. This is an unattended run: no human will answer questions or approve anything. Never wait for input. If you are blocked, write $DIR/result.md with status blocked and stop."
-    ARGS=(run --auto --title "$WP · $MODE")
-    [[ -n "$HARNESS_OPENCODE_MODEL" ]] && ARGS+=(--model "$HARNESS_OPENCODE_MODEL")
+    LOG="$DIR/executor.log"; rm -f "$DIR/result.md" "$DIR/.timeout" "$DIR/review.ok"
+    # The prompt names the instruction files itself, so no CLI-specific convention is needed.
+    PROMPT="Read .harness/EXECUTOR.md and AGENTS.md first and follow them. Then execute packages/$WP.md as $THREAD. This is an unattended run: no human will answer questions or approve anything. Never wait for input. If you are blocked, write $DIR/result.md with status blocked and stop."
+    executor_command "$PROMPT" "$WP · $MODE"
 
     START=$(date +%s)
-    "$BIN" "${ARGS[@]}" "$PROMPT" < /dev/null > "$LOG" 2>&1 &
+    "${EXEC_CMD[@]}" < /dev/null > "$LOG" 2>&1 &
     OPID=$!
     ( sleep "$HARNESS_DISPATCH_TIMEOUT" && touch "$DIR/.timeout" && kill -TERM "$OPID" 2>/dev/null ) >/dev/null 2>&1 &
     WPID=$!
     disown "$WPID" 2>/dev/null || true   # no "Terminated" job notices when we stop the watchdog
-    set +e; wait "$OPID"; OCODE=$?; set -e
+    # 2>/dev/null: no "Terminated" notice when the watchdog kills the executor.
+    set +e; wait "$OPID" 2>/dev/null; OCODE=$?; set -e
     { pkill -P "$WPID"; kill "$WPID"; } >/dev/null 2>&1 || true
     SECS=$(( $(date +%s) - START ))
-    RUN="opencode exit $OCODE, ${SECS}s"
-    [[ -f "$DIR/.timeout" ]] && RUN="opencode TIMED OUT after ${HARNESS_DISPATCH_TIMEOUT}s"
+    RUN="$HARNESS_EXECUTOR exit $OCODE, ${SECS}s"
+    [[ -f "$DIR/.timeout" ]] && RUN="$HARNESS_EXECUTOR TIMED OUT after ${HARNESS_DISPATCH_TIMEOUT}s"
 
     if [[ "$MODE" == tests ]]; then BASE="refs/tags/wp/$WP/base"; else BASE="refs/tags/wp/$WP/tests"; fi
     set +e
     bash <(git show "$BASE:.harness/verify.sh") "$WP" "$MODE" "$BASE" >/dev/null 2>&1
     GCODE=$?
     set -e
-    VERDICT="$(sed -n 's/^# .* — \*\*\([a-z]*\)\*\*.*/\1/p' "$DIR/review-bundle.md" 2>/dev/null | head -1)"
-    REPORTED="$(awk '/^## Status/{getline; while ($0 ~ /^[[:space:]]*$/) getline; print; exit}' "$DIR/result.md" 2>/dev/null)"
-    echo "$WP $MODE: gate ${VERDICT:-error} (exit $GCODE) · $RUN · executor reported: ${REPORTED:-no result.md} · bundle $DIR/review-bundle.md · log $LOG"
+    VERDICT="$(sed -n 's/^# .* — \*\*\([a-z]*\)\*\*.*/\1/p' "$DIR/review-bundle.md" 2>/dev/null | head -1 || true)"
+    REPORTED="$(awk '/^## Status/{getline; while ($0 ~ /^[[:space:]]*$/) getline; print; exit}' "$DIR/result.md" 2>/dev/null || true)"
+    echo "$WP $MODE: gate ${VERDICT:-error} (exit $GCODE) · $RUN · executor reported: ${REPORTED:-no result.md} · bundle $DIR/review-bundle.md · log $LOG · next: $(next_step "$WP" "$MODE" "${VERDICT:-error}")"
     exit $GCODE
+    ;;
+
+  approve-tests)
+    WP="${1:-}"; need_wp "$WP"
+    grep -q '"status": "pass"' ".verify/$WP/tests/verify-output.json" 2>/dev/null || die "tests gate has not passed"
+    [[ "$(st "$WP" review)" != none ]] || die "review=none for $WP: nothing to approve, run accept-tests"
+    date +%FT%T > ".verify/$WP/tests/review.ok"
+    echo "tests approved for $WP — accept-tests"
     ;;
 
   accept-tests)
     WP="${1:-}"; need_wp "$WP"
     grep -q '"status": "pass"' ".verify/$WP/tests/verify-output.json" 2>/dev/null || die "tests gate has not passed"
+    if [[ "$(st "$WP" review)" != none && ! -f ".verify/$WP/tests/review.ok" ]]; then
+      die "review=$(st "$WP" review) for $WP: the tests need approve-tests first"
+    fi
     git add -A
     git commit -q -m "test($WP): $(title_of "$WP")" -m "Thread A tests, gated by verify.sh (tests mode)."
     git tag "wp/$WP/tests"
@@ -124,6 +178,9 @@ case "$cmd" in
 
   accept)
     WP="${1:-}"; need_wp "$WP"
+    if [[ "$(st "$WP" accept)" == human && "${2:-}" != --by-human ]]; then
+      die "accept=human for $WP: only the user can accept. On their explicit yes: accept $WP --by-human"
+    fi
     [[ "$(git branch --show-current)" == "wp/$WP" ]] || die "not on wp/$WP"
     grep -q '"status": "pass"' ".verify/$WP/impl/verify-output.json" 2>/dev/null || die "impl gate has not passed"
     TITLE="$(title_of "$WP")"
@@ -157,6 +214,7 @@ PY
     git rev-parse -q --verify "$BASE" >/dev/null || die "missing $BASE"
     git reset -q --hard "$BASE"
     git clean -qfd            # untracked files only; ignored files (.verify/) are kept
+    rm -f ".verify/$WP/tests/review.ok"
     echo "reset wp/$WP to $(git rev-parse --short HEAD) ($MODE baseline) — ready to dispatch again"
     ;;
 
@@ -169,6 +227,46 @@ PY
     echo "on: $(git branch --show-current) · harness $(cat .harness/VERSION 2>/dev/null || echo '?')"
     ;;
 
+  doctor)
+    FAILS=0; WARNS=0
+    ok() { echo "ok    $*"; }
+    warn() { echo "warn  $*"; WARNS=$((WARNS + 1)); }
+    bad() { echo "FAIL  $*"; FAILS=$((FAILS + 1)); }
+    ok "harness $(cat .harness/VERSION 2>/dev/null || echo '?') · bash $BASH_VERSION"
+    for t in git python3; do
+      if command -v "$t" >/dev/null; then ok "$t found"; else bad "$t not found (required)"; fi
+    done
+    if [[ ! -f harness.config ]]; then bad "harness.config missing (run install.sh)"
+    elif ! git cat-file -e "$TRUNK:harness.config" 2>/dev/null; then bad "harness.config is not committed on $TRUNK (the gate reads the committed copy)"
+    elif [[ -n "$(git status --porcelain -- harness.config)" ]]; then warn "harness.config has uncommitted changes (the gate ignores them until committed)"
+    else ok "harness.config committed"; fi
+    if git rev-parse -q --verify "refs/heads/$TRUNK" >/dev/null; then ok "trunk $TRUNK exists"; else bad "trunk branch '$TRUNK' not found (HARNESS_TRUNK)"; fi
+    if SL="$(stage_line WP-000 2>&1)"; then ok "testing stages: $SL"; else bad "${SL#wp: }"; fi
+    # shellcheck disable=SC1091
+    source .harness/executors/lib.sh
+    if executor_load .harness/executors 2>/dev/null; then
+      if B="$(executor_bin)"; then ok "executor $HARNESS_EXECUTOR: $B${HARNESS_EXECUTOR_MODEL:+ · model $HARNESS_EXECUTOR_MODEL}"
+      else bad "executor $HARNESS_EXECUTOR: CLI not found (install it, or set HARNESS_EXECUTOR_BIN)"; fi
+      for f in $EXECUTOR_FILES; do [[ -f "$f" ]] || warn "$f missing (re-run install.sh)"; done
+    else bad "unknown HARNESS_EXECUTOR '${HARNESS_EXECUTOR:-}'"; fi
+    for k in HARNESS_TYPECHECK_CMD HARNESS_LINT_CMD HARNESS_TEST_CMD HARNESS_BUILD_CMD HARNESS_LINT_FILES_CMD; do
+      eval "c=\"\${$k:-}\""
+      [[ -z "$c" ]] && { ok "$k empty (skipped)"; continue; }
+      w="${c%% *}"
+      if command -v "$w" >/dev/null 2>&1 || [[ -x "$w" ]]; then ok "$k: $w found"; else warn "$k: '$w' not found on PATH"; fi
+    done
+    [[ "$(git config --get core.hooksPath || true)" == .harness/githooks ]] && ok "git hooks active" \
+      || warn "core.hooksPath is not .harness/githooks (re-run install.sh in this clone)"
+    git check-ignore -q .verify/x 2>/dev/null && ok ".verify/ is gitignored" || warn ".verify/ is not gitignored"
+    echo "doctor: $FAILS failed, $WARNS warnings"
+    [[ $FAILS -eq 0 ]] || exit 1
+    ;;
+
+  stages)
+    WP="${1:-}"; need_wp "$WP"
+    echo "$WP · $(stage_line "$WP")" || exit 1
+    ;;
+
   *)
-    sed -n '3,23p' "$0"; exit 1 ;;
+    sed -n '3,31p' "$0"; exit 1 ;;
 esac

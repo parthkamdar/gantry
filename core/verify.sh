@@ -40,7 +40,7 @@ CFG="$(git show "${BASELINE}:harness.config" 2>/dev/null)" || { echo "error: har
 eval "$CFG"
 
 # Never changeable by a package, whatever its scope says (bash globs; * crosses /).
-BASE_PROTECTED='.harness/* harness.config CLAUDE.md AGENTS.md opencode.json packages/* docs/* .claude/* .github/* .gitignore .env*
+BASE_PROTECTED='.harness/* harness.config CLAUDE.md AGENTS.md GEMINI.md opencode.json .gemini/* .opencode/* packages/* docs/* .claude/* .github/* .gitignore .env*
 package.json package-lock.json pnpm-lock.yaml pnpm-workspace.yaml yarn.lock bun.lockb bun.lock
 tsconfig*.json jsconfig*.json eslint.config.* .eslintrc* .prettierrc* prettier.config.*
 next.config.* vite.config.* vitest.config.* vitest.setup.* jest.config.* jest.setup.* postcss.config.* tailwind.config.* babel.config.* .babelrc
@@ -63,8 +63,8 @@ PKG="$(git show "${BASELINE}:${PKGFILE}" 2>/dev/null)" || { echo "error: $PKGFIL
 
 LOGDIR=".verify/${WP_ID}/${MODE}"
 mkdir -p "$LOGDIR"
-# Clear previous gate output, but keep the executor's result.md.
-rm -f "$LOGDIR"/*.log "$LOGDIR/diff.txt" "$LOGDIR/changed-files.txt" "$LOGDIR/verify-output.json" "$LOGDIR/review-bundle.md"
+# Clear previous gate output, but keep the executor's result.md and executor.log.
+rm -f "$LOGDIR"/{typecheck,lint,test,build}.log "$LOGDIR/diff.txt" "$LOGDIR/changed-files.txt" "$LOGDIR/verify-output.json" "$LOGDIR/review-bundle.md"
 OUT="$LOGDIR/verify-output.json"
 BUNDLE="$LOGDIR/review-bundle.md"
 VIOLATIONS=()
@@ -123,7 +123,8 @@ fi
 run_check() {  # name, cmd → pass|fail|skipped
   local name="$1" cmd="$2"
   [[ -z "$cmd" ]] && { echo skipped; return; }
-  if eval "$cmd" > "$LOGDIR/$name.log" 2>&1; then echo pass; else echo fail; fi
+  # Own subshell: an "exit" inside the command must not end run_check before it reports.
+  if ( eval "$cmd" ) > "$LOGDIR/$name.log" 2>&1; then echo pass; else echo fail; fi
 }
 
 TC=skipped; LN=skipped; TS=skipped; BD=skipped
@@ -140,8 +141,10 @@ fi
 # --- verdict --------------------------------------------------------------------------
 INTEGRITY=ok; STATUS=pass; EXIT=0
 if [[ ${#VIOLATIONS[@]} -gt 0 ]]; then INTEGRITY=violated; STATUS=void; EXIT=2
-elif [[ "$TC" == fail || "$LN" == fail || "$TS" == fail || "$BD" == fail ]]; then STATUS=fail; EXIT=1
 elif [[ "$MODE" == "tests" && -z "${TEST_FILES:-}" ]]; then STATUS=fail; EXIT=1
+else
+  # Anything but pass/skipped (fail, or an empty result from a crashed check) fails the run.
+  for c in "$TC" "$LN" "$TS" "$BD"; do [[ "$c" == pass || "$c" == skipped ]] || { STATUS=fail; EXIT=1; }; done
 fi
 
 python3 - "$OUT" "$WP_ID" "$MODE" "$(git rev-parse --short "$BASELINE")" "$(git rev-parse --short HEAD)" \

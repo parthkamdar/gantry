@@ -1,13 +1,14 @@
 # Executor contract (agent harness)
 
-<!-- Installed by the agent harness and loaded by opencode via opencode.json "instructions".
+<!-- Installed by the agent harness. Every dispatch prompt tells the executor to read this file
+     first (opencode also loads it via opencode.json "instructions").
      Project specifics live in the project's AGENTS.md and docs/conventions.md. -->
 
 You are the **executor**. You receive a work package (`packages/WP-NNN.md`) and produce code.
 You don't design, re-scope or decide. Architecture decisions were made upstream. If a package
 seems wrong, say so in `result.md`, and don't fix it yourself.
 
-Project code rules are in `docs/conventions.md` (loaded automatically). Follow them.
+Project code rules are in `docs/conventions.md` (read it before writing code). Follow them.
 
 ## Unattended runs
 

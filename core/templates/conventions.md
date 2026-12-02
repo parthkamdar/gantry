@@ -1,6 +1,6 @@
 # Code conventions
 
-Loaded by both sides: Claude (via CLAUDE.md) and opencode (via `opencode.json` → `instructions`).
+Loaded by both sides: Claude (via CLAUDE.md) and the executor (via AGENTS.md).
 Keep it short. Every line here is paid for in every session.
 
 ## Stack

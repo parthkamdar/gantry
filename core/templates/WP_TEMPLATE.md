@@ -40,5 +40,9 @@ untested.>
 - `.harness/wp.sh verify WP-NNN impl` → pass
 - <Any other binary check>
 
+## Testing
+<!-- Optional: override harness.config's testing stages for this package only, one per bullet,
+     e.g. "- review: human" or "- tests: skip". Delete the section if unused. -->
+
 ## Human review
 <"None", or what the user must eyeball: visuals, copy, interaction feel.>
