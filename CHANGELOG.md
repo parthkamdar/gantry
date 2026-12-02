@@ -1,9 +1,31 @@
 # Changelog
 
-All notable changes to the agent harness. Versions follow [semver](https://semver.org):
-a breaking change to `harness.config`, the package format or the `wp.sh` commands bumps the
-major version. Each release is a git tag (`v1.0.0`); install one with
-`./install.sh --version v1.0.0 <project>`.
+All notable changes to Gantry (called agent-harness up to 1.1.0). Versions follow
+[semver](https://semver.org): a breaking change to `gantry.config`, the package format or the
+`wp.sh` commands bumps the major version. Each release is a git tag (`v1.0.0`); install one with
+`./install.sh --version v1.0.0 <project>`. Entries below keep the names of their release.
+
+## Unreleased
+
+The project is renamed from agent-harness to Gantry. Installed names change, which is a breaking
+change under the rules above, so the next release is 2.0.0.
+
+### Changed
+- Renamed: `.harness/` is now `.gantry/`, `harness.config` is `gantry.config`, every `HARNESS_*`
+  key is `GANTRY_*`, and the repo is `parthkamdar/gantry` (clone it to `~/gantry`).
+- `install.sh` migrates a pre-rename project in place: it renames and rewrites the config,
+  updates the old paths in `CLAUDE.md`, `AGENTS.md`, `docs/STATE.md`, `docs/conventions.md` and
+  `packages/*.md`, removes `.harness/`, and lists any other file that still names the old paths.
+  It refuses while a work package is open, because the gate reads `.gantry/` from the package's
+  starting commit.
+- `install.sh --uninstall` on a pre-rename project says to run `install.sh` first.
+
+### Upgrading
+1. Accept or discard open work packages (`.harness/wp.sh status` lists them).
+2. Run `./install.sh <project>` from a Gantry checkout, then commit the result.
+3. Rename any `HARNESS_*` variables you export in your shell or CI to `GANTRY_*`.
+
+`install.sh --version <tag>` with a pre-rename tag (v1.x) installs the old layout.
 
 ## 1.1.0 — 2026-12-02
 

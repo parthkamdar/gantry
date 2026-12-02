@@ -1,9 +1,9 @@
-# stages.sh — who handles each testing stage. Part of the agent harness. Sourced by wp.sh.
+# stages.sh — who handles each testing stage. Part of Gantry. Sourced by wp.sh.
 #
 # Resolution, most specific first:
 #   1. the package's "## Testing" section, e.g. "- review: human"
-#   2. HARNESS_STAGE_<NAME> in harness.config
-#   3. the preset HARNESS_TESTING (autopilot | balanced | hands-on; unset = autopilot)
+#   2. GANTRY_STAGE_<NAME> in gantry.config
+#   3. the preset GANTRY_TESTING (autopilot | balanced | hands-on; unset = autopilot)
 #
 #   stage     options                            autopilot  balanced  hands-on
 #   cases     subagent human                     subagent   subagent  human     test-case table
@@ -33,14 +33,14 @@ stage_preset() {  # preset stage
 
 # stage WP NAME → the resolved value. Fails on an unknown preset or value.
 stage() {
-  local wp="$1" name="$2" preset="${HARNESS_TESTING:-autopilot}" v="" upper
-  case "$preset" in autopilot|balanced|hands-on) ;; *) echo "wp: unknown HARNESS_TESTING '$preset'" >&2; return 1 ;; esac
+  local wp="$1" name="$2" preset="${GANTRY_TESTING:-autopilot}" v="" upper
+  case "$preset" in autopilot|balanced|hands-on) ;; *) echo "wp: unknown GANTRY_TESTING '$preset'" >&2; return 1 ;; esac
   v="$(git show "$TRUNK:packages/$wp.md" 2>/dev/null \
       | awk '/^## Testing[[:space:]]*$/{f=1;next} /^## /{f=0} f' \
       | sed -nE "s/^[[:space:]]*[-*][[:space:]]+\`?$name\`?[[:space:]]*:[[:space:]]*\`?([a-z-]+)\`?.*/\\1/p" | head -n1)"
   if [[ -z "$v" ]]; then
     upper="$(echo "$name" | tr '[:lower:]' '[:upper:]')"
-    eval "v=\"\${HARNESS_STAGE_$upper:-}\""
+    eval "v=\"\${GANTRY_STAGE_$upper:-}\""
   fi
   [[ -n "$v" ]] || v="$(stage_preset "$preset" "$name")"
   case " $(stage_options "$name") " in
@@ -53,5 +53,5 @@ stage() {
 stage_line() {
   local wp="$1" s out=""
   for s in $STAGES; do out="$out $s=$(stage "$wp" "$s")" || return 1; done
-  echo "${out# } (preset ${HARNESS_TESTING:-autopilot})"
+  echo "${out# } (preset ${GANTRY_TESTING:-autopilot})"
 }

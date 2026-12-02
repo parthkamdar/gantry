@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 #
 # wp.sh — work-package lifecycle. One command per step with compact output, so the
-# orchestrator spends tokens on decisions, not git plumbing. Part of the agent harness.
+# orchestrator spends tokens on decisions, not git plumbing. Part of Gantry.
 #
-#   .harness/wp.sh start  WP-001          branch wp/WP-001 off the trunk, tag the base
-#   .harness/wp.sh dispatch WP-001 tests  run Thread A in the executor unattended, then gate it
-#   .harness/wp.sh verify WP-001 tests    gate Thread A only (after a manual executor run)
-#   .harness/wp.sh approve-tests WP-001   record that the tests were reviewed (review stage on)
-#   .harness/wp.sh accept-tests WP-001    commit Thread A's tests, tag wp/WP-001/tests
-#   .harness/wp.sh dispatch WP-001 impl   run Thread B in the executor unattended, then gate it
-#   .harness/wp.sh verify WP-001 impl     gate Thread B only
-#   .harness/wp.sh accept WP-001 [--by-human]  commit impl, ff-merge into trunk, log changelog
-#   .harness/wp.sh reset WP-001 tests|impl discard the thread's work (back to its baseline) before a re-dispatch
-#   .harness/wp.sh status                 one line per open package
-#   .harness/wp.sh stages WP-001          who handles each testing stage (.harness/stages.sh)
-#   .harness/wp.sh doctor                 check prerequisites, config and the executor CLI
+#   .gantry/wp.sh start  WP-001          branch wp/WP-001 off the trunk, tag the base
+#   .gantry/wp.sh dispatch WP-001 tests  run Thread A in the executor unattended, then gate it
+#   .gantry/wp.sh verify WP-001 tests    gate Thread A only (after a manual executor run)
+#   .gantry/wp.sh approve-tests WP-001   record that the tests were reviewed (review stage on)
+#   .gantry/wp.sh accept-tests WP-001    commit Thread A's tests, tag wp/WP-001/tests
+#   .gantry/wp.sh dispatch WP-001 impl   run Thread B in the executor unattended, then gate it
+#   .gantry/wp.sh verify WP-001 impl     gate Thread B only
+#   .gantry/wp.sh accept WP-001 [--by-human]  commit impl, ff-merge into trunk, log changelog
+#   .gantry/wp.sh reset WP-001 tests|impl discard the thread's work (back to its baseline) before a re-dispatch
+#   .gantry/wp.sh status                 one line per open package
+#   .gantry/wp.sh stages WP-001          who handles each testing stage (.gantry/stages.sh)
+#   .gantry/wp.sh doctor                 check prerequisites, config and the executor CLI
 #
-# Testing stages (HARNESS_TESTING preset, HARNESS_STAGE_* keys, a package's "## Testing"
+# Testing stages (GANTRY_TESTING preset, GANTRY_STAGE_* keys, a package's "## Testing"
 # section) decide who writes and reviews tests, who diagnoses and who accepts; wp.sh refuses
 # steps that belong to someone else and ends each summary line with the next step.
 #
@@ -24,19 +24,19 @@
 # assumptions from .verify/<WP>/<mode>/result.md: one call, everything needed.
 #
 # dispatch is meant to run in the background (the orchestrator is notified when it exits).
-# The executor CLI (HARNESS_EXECUTOR, an adapter in .harness/executors/) writes its entire
+# The executor CLI (GANTRY_EXECUTOR, an adapter in .gantry/executors/) writes its entire
 # output to .verify/<WP>/<mode>/executor.log and never to stdout:
 # the only output is one summary line, so the executor's transcript never reaches Claude.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-HARNESS_TRUNK="main"
-HARNESS_DISPATCH_TIMEOUT=1200
+GANTRY_TRUNK="main"
+GANTRY_DISPATCH_TIMEOUT=1200
 # shellcheck disable=SC1091
-[[ -f harness.config ]] && source harness.config
-TRUNK="$HARNESS_TRUNK"
+[[ -f gantry.config ]] && source gantry.config
+TRUNK="$GANTRY_TRUNK"
 # shellcheck disable=SC1091
-source .harness/stages.sh
+source .gantry/stages.sh
 
 die() { echo "wp: $*" >&2; exit 1; }
 need_wp() {  # also validates the package's testing stages, so later lookups can't fail silently
@@ -90,7 +90,7 @@ case "$cmd" in
     DIR=".verify/$WP/$MODE"
     [[ "$MODE" == tests ]] && rm -f "$DIR/review.ok"   # new tests need a new review
     set +e
-    bash <(git show "$BASE:.harness/verify.sh") "$WP" "$MODE" "$BASE" >/dev/null 2>&1
+    bash <(git show "$BASE:.gantry/verify.sh") "$WP" "$MODE" "$BASE" >/dev/null 2>&1
     CODE=$?
     set -e
     [[ -f "$DIR/review-bundle.md" ]] || die "verify.sh produced no bundle (exit $CODE)"
@@ -122,32 +122,32 @@ case "$cmd" in
       THREAD="Thread A (tests only)"
     fi
     # shellcheck disable=SC1091
-    source .harness/executors/lib.sh
-    executor_load .harness/executors || die "fix HARNESS_EXECUTOR in harness.config"
-    executor_bin >/dev/null || die "$HARNESS_EXECUTOR CLI not found (install it, or set HARNESS_EXECUTOR_BIN)"
+    source .gantry/executors/lib.sh
+    executor_load .gantry/executors || die "fix GANTRY_EXECUTOR in gantry.config"
+    executor_bin >/dev/null || die "$GANTRY_EXECUTOR CLI not found (install it, or set GANTRY_EXECUTOR_BIN)"
 
     DIR=".verify/$WP/$MODE"; mkdir -p "$DIR"
     LOG="$DIR/executor.log"; rm -f "$DIR/result.md" "$DIR/.timeout" "$DIR/review.ok"
     # The prompt names the instruction files itself, so no CLI-specific convention is needed.
-    PROMPT="Read .harness/EXECUTOR.md and AGENTS.md first and follow them. Then execute packages/$WP.md as $THREAD. This is an unattended run: no human will answer questions or approve anything. Never wait for input. If you are blocked, write $DIR/result.md with status blocked and stop."
+    PROMPT="Read .gantry/EXECUTOR.md and AGENTS.md first and follow them. Then execute packages/$WP.md as $THREAD. This is an unattended run: no human will answer questions or approve anything. Never wait for input. If you are blocked, write $DIR/result.md with status blocked and stop."
     executor_command "$PROMPT" "$WP · $MODE"
 
     START=$(date +%s)
     "${EXEC_CMD[@]}" < /dev/null > "$LOG" 2>&1 &
     OPID=$!
-    ( sleep "$HARNESS_DISPATCH_TIMEOUT" && touch "$DIR/.timeout" && kill -TERM "$OPID" 2>/dev/null ) >/dev/null 2>&1 &
+    ( sleep "$GANTRY_DISPATCH_TIMEOUT" && touch "$DIR/.timeout" && kill -TERM "$OPID" 2>/dev/null ) >/dev/null 2>&1 &
     WPID=$!
     disown "$WPID" 2>/dev/null || true   # no "Terminated" job notices when we stop the watchdog
     # 2>/dev/null: no "Terminated" notice when the watchdog kills the executor.
     set +e; wait "$OPID" 2>/dev/null; OCODE=$?; set -e
     { pkill -P "$WPID"; kill "$WPID"; } >/dev/null 2>&1 || true
     SECS=$(( $(date +%s) - START ))
-    RUN="$HARNESS_EXECUTOR exit $OCODE, ${SECS}s"
-    [[ -f "$DIR/.timeout" ]] && RUN="$HARNESS_EXECUTOR TIMED OUT after ${HARNESS_DISPATCH_TIMEOUT}s"
+    RUN="$GANTRY_EXECUTOR exit $OCODE, ${SECS}s"
+    [[ -f "$DIR/.timeout" ]] && RUN="$GANTRY_EXECUTOR TIMED OUT after ${GANTRY_DISPATCH_TIMEOUT}s"
 
     if [[ "$MODE" == tests ]]; then BASE="refs/tags/wp/$WP/base"; else BASE="refs/tags/wp/$WP/tests"; fi
     set +e
-    bash <(git show "$BASE:.harness/verify.sh") "$WP" "$MODE" "$BASE" >/dev/null 2>&1
+    bash <(git show "$BASE:.gantry/verify.sh") "$WP" "$MODE" "$BASE" >/dev/null 2>&1
     GCODE=$?
     set -e
     VERDICT="$(sed -n 's/^# .* — \*\*\([a-z]*\)\*\*.*/\1/p' "$DIR/review-bundle.md" 2>/dev/null | head -1 || true)"
@@ -224,7 +224,7 @@ PY
       stage="impl pending"; git rev-parse -q --verify "refs/tags/wp/$WP/tests" >/dev/null || stage="tests pending"
       echo "$WP · $stage · $(title_of "$WP")"
     done
-    echo "on: $(git branch --show-current) · harness $(cat .harness/VERSION 2>/dev/null || echo '?')"
+    echo "on: $(git branch --show-current) · gantry $(cat .gantry/VERSION 2>/dev/null || echo '?')"
     ;;
 
   doctor)
@@ -232,23 +232,23 @@ PY
     ok() { echo "ok    $*"; }
     warn() { echo "warn  $*"; WARNS=$((WARNS + 1)); }
     bad() { echo "FAIL  $*"; FAILS=$((FAILS + 1)); }
-    ok "harness $(cat .harness/VERSION 2>/dev/null || echo '?') · bash $BASH_VERSION"
+    ok "gantry $(cat .gantry/VERSION 2>/dev/null || echo '?') · bash $BASH_VERSION"
     for t in git python3; do
       if command -v "$t" >/dev/null; then ok "$t found"; else bad "$t not found (required)"; fi
     done
-    if [[ ! -f harness.config ]]; then bad "harness.config missing (run install.sh)"
-    elif ! git cat-file -e "$TRUNK:harness.config" 2>/dev/null; then warn "harness.config is not committed on $TRUNK yet (commit it before your first package: the gate reads the committed copy)"
-    elif [[ -n "$(git status --porcelain -- harness.config)" ]]; then warn "harness.config has uncommitted changes (the gate ignores them until committed)"
-    else ok "harness.config committed"; fi
-    if git rev-parse -q --verify "refs/heads/$TRUNK" >/dev/null; then ok "trunk $TRUNK exists"; else bad "trunk branch '$TRUNK' not found (HARNESS_TRUNK)"; fi
+    if [[ ! -f gantry.config ]]; then bad "gantry.config missing (run install.sh)"
+    elif ! git cat-file -e "$TRUNK:gantry.config" 2>/dev/null; then warn "gantry.config is not committed on $TRUNK yet (commit it before your first package: the gate reads the committed copy)"
+    elif [[ -n "$(git status --porcelain -- gantry.config)" ]]; then warn "gantry.config has uncommitted changes (the gate ignores them until committed)"
+    else ok "gantry.config committed"; fi
+    if git rev-parse -q --verify "refs/heads/$TRUNK" >/dev/null; then ok "trunk $TRUNK exists"; else bad "trunk branch '$TRUNK' not found (GANTRY_TRUNK)"; fi
     if SL="$(stage_line WP-000 2>&1)"; then ok "testing stages: $SL"; else bad "${SL#wp: }"; fi
     # shellcheck disable=SC1091
-    source .harness/executors/lib.sh
-    if executor_load .harness/executors 2>/dev/null; then
-      if B="$(executor_bin)"; then ok "executor $HARNESS_EXECUTOR: $B${HARNESS_EXECUTOR_MODEL:+ · model $HARNESS_EXECUTOR_MODEL}"
-      else bad "executor $HARNESS_EXECUTOR: CLI not found (install it, or set HARNESS_EXECUTOR_BIN)"; fi
+    source .gantry/executors/lib.sh
+    if executor_load .gantry/executors 2>/dev/null; then
+      if B="$(executor_bin)"; then ok "executor $GANTRY_EXECUTOR: $B${GANTRY_EXECUTOR_MODEL:+ · model $GANTRY_EXECUTOR_MODEL}"
+      else bad "executor $GANTRY_EXECUTOR: CLI not found (install it, or set GANTRY_EXECUTOR_BIN)"; fi
       for f in $EXECUTOR_FILES; do [[ -f "$f" ]] || warn "$f missing (re-run install.sh)"; done
-    else bad "unknown HARNESS_EXECUTOR '${HARNESS_EXECUTOR:-}'"; fi
+    else bad "unknown GANTRY_EXECUTOR '${GANTRY_EXECUTOR:-}'"; fi
     JS_CHECK='
 import json, os, re, sys
 c = sys.argv[1]
@@ -264,7 +264,7 @@ m = re.match(r"^(?:npx(?:\s+-\S+)*|pnpm exec|yarn exec|bunx)\s+([\w@/.-]+)", c)
 if m and not os.path.exists(os.path.join("node_modules", ".bin", m.group(1))):
     print("%r is not installed in node_modules (run your package install)" % m.group(1)); sys.exit(1)
 '
-    for k in HARNESS_TYPECHECK_CMD HARNESS_LINT_CMD HARNESS_TEST_CMD HARNESS_BUILD_CMD HARNESS_LINT_FILES_CMD; do
+    for k in GANTRY_TYPECHECK_CMD GANTRY_LINT_CMD GANTRY_TEST_CMD GANTRY_BUILD_CMD GANTRY_LINT_FILES_CMD; do
       eval "c=\"\${$k:-}\""
       [[ -z "$c" ]] && { ok "$k empty (skipped)"; continue; }
       w="${c%% *}"
@@ -272,8 +272,8 @@ if m and not os.path.exists(os.path.join("node_modules", ".bin", m.group(1))):
       # JS package-manager commands: the script or tool must exist in this project.
       if MISSING="$(python3 -c "$JS_CHECK" "$c")"; then ok "$k: $c"; else warn "$k: $MISSING"; fi
     done
-    [[ "$(git config --get core.hooksPath || true)" == .harness/githooks ]] && ok "git hooks active" \
-      || warn "core.hooksPath is not .harness/githooks (re-run install.sh in this clone)"
+    [[ "$(git config --get core.hooksPath || true)" == .gantry/githooks ]] && ok "git hooks active" \
+      || warn "core.hooksPath is not .gantry/githooks (re-run install.sh in this clone)"
     git check-ignore -q .verify/x 2>/dev/null && ok ".verify/ is gitignored" || warn ".verify/ is not gitignored"
     echo "doctor: $FAILS failed, $WARNS warnings"
     [[ $FAILS -eq 0 ]] || exit 1

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # verify.sh — mechanical verification gate for one thread of a work package.
-# Part of the agent harness. Project settings live in harness.config.
+# Part of Gantry. Project settings live in gantry.config.
 #
-# Usage:  .harness/verify.sh <WP-id> <tests|impl> [baseline-ref]
+# Usage:  .gantry/verify.sh <WP-id> <tests|impl> [baseline-ref]
 #
 #   tests  Thread A (test authoring). Only the package's "## Test files" may change.
 #          Tests are expected to fail (no implementation yet): integrity gates + lint.
@@ -13,7 +13,7 @@
 #   baseline defaults: tests → refs/tags/wp/<WP>/base, impl → refs/tags/wp/<WP>/tests
 #
 # The orchestrator never runs this from the working tree: wp.sh runs the copy committed
-# at the baseline, and reads harness.config and the package from the baseline too.
+# at the baseline, and reads gantry.config and the package from the baseline too.
 #
 # Output (.verify/<WP>/<mode>/, gitignored): review-bundle.md (the orchestrator's only
 # input), verify-output.json, *.log, diff.txt.   Exit: 0 pass · 1 fail · 2 void · 3 setup
@@ -30,23 +30,23 @@ BASELINE="${3:-$DEFAULT_BASE}"
 cd "$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "error: not a git repository" >&2; exit 3; }
 git rev-parse --verify --quiet "$BASELINE" >/dev/null || { echo "error: baseline '$BASELINE' not found" >&2; exit 3; }
 
-# --- settings: harness defaults, then the project's config as of the baseline -----------
-HARNESS_TYPECHECK_CMD="npm run typecheck"; HARNESS_LINT_CMD="npm run lint"
-HARNESS_TEST_CMD="npm test"; HARNESS_BUILD_CMD="npm run build"; HARNESS_LINT_FILES_CMD="npx eslint"
-HARNESS_PROTECTED=""; HARNESS_IMMUTABLE_DIRS=""; HARNESS_MAX_DIFF_LINES=600
-HARNESS_TEST_FILE_RE='(\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__tests__/|(^|/)test_[^/]*\.py$|_test\.(py|go)$)'
-HARNESS_FORBIDDEN_RE='\.skip\(|\.only\(|\.todo\(|xfail|@Ignore|eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error|:[[:space:]]*any[[:space:]]*([;,)>=|]|\]|$)|[[:space:]]as[[:space:]]+any[[:space:]]*([;,)>|]|\]|$)|<any>|# type: ignore|pytest\.mark\.skip|t\.Skip\('
-CFG="$(git show "${BASELINE}:harness.config" 2>/dev/null)" || { echo "error: harness.config not committed at $BASELINE" >&2; exit 3; }
+# --- settings: Gantry defaults, then the project's config as of the baseline -----------
+GANTRY_TYPECHECK_CMD="npm run typecheck"; GANTRY_LINT_CMD="npm run lint"
+GANTRY_TEST_CMD="npm test"; GANTRY_BUILD_CMD="npm run build"; GANTRY_LINT_FILES_CMD="npx eslint"
+GANTRY_PROTECTED=""; GANTRY_IMMUTABLE_DIRS=""; GANTRY_MAX_DIFF_LINES=600
+GANTRY_TEST_FILE_RE='(\.(test|spec)\.[cm]?[jt]sx?$|(^|/)__tests__/|(^|/)test_[^/]*\.py$|_test\.(py|go)$)'
+GANTRY_FORBIDDEN_RE='\.skip\(|\.only\(|\.todo\(|xfail|@Ignore|eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error|:[[:space:]]*any[[:space:]]*([;,)>=|]|\]|$)|[[:space:]]as[[:space:]]+any[[:space:]]*([;,)>|]|\]|$)|<any>|# type: ignore|pytest\.mark\.skip|t\.Skip\('
+CFG="$(git show "${BASELINE}:gantry.config" 2>/dev/null)" || { echo "error: gantry.config not committed at $BASELINE" >&2; exit 3; }
 eval "$CFG"
 
 # Never changeable by a package, whatever its scope says (bash globs; * crosses /).
-BASE_PROTECTED='.harness/* harness.config CLAUDE.md AGENTS.md GEMINI.md opencode.json .gemini/* .opencode/* packages/* docs/* .claude/* .github/* .gitignore .env*
+BASE_PROTECTED='.gantry/* gantry.config CLAUDE.md AGENTS.md GEMINI.md opencode.json .gemini/* .opencode/* packages/* docs/* .claude/* .github/* .gitignore .env*
 package.json package-lock.json pnpm-lock.yaml pnpm-workspace.yaml yarn.lock bun.lockb bun.lock
 tsconfig*.json jsconfig*.json eslint.config.* .eslintrc* .prettierrc* prettier.config.*
 next.config.* vite.config.* vitest.config.* vitest.setup.* jest.config.* jest.setup.* postcss.config.* tailwind.config.* babel.config.* .babelrc
 pyproject.toml setup.cfg setup.py requirements*.txt poetry.lock uv.lock Pipfile Pipfile.lock pytest.ini tox.ini mypy.ini ruff.toml .ruff.toml
 go.mod go.sum Cargo.toml Cargo.lock Makefile Dockerfile docker-compose*.yml'
-PROTECTED="$BASE_PROTECTED $HARNESS_PROTECTED"
+PROTECTED="$BASE_PROTECTED $GANTRY_PROTECTED"
 
 is_protected() {
   local f="$1" pat
@@ -89,13 +89,13 @@ printf '%s\n' "$CHANGED" > "$LOGDIR/changed-files.txt"
 while IFS= read -r f; do
   [[ -z "$f" ]] && continue
   if is_protected "$f"; then VIOLATIONS+=("protected-file-changed: $f"); continue; fi
-  if [[ "$MODE" == "impl" && "$f" =~ $HARNESS_TEST_FILE_RE ]]; then VIOLATIONS+=("test-file-changed-in-impl: $f"); continue; fi
-  if [[ "$MODE" == "tests" && ! "$f" =~ $HARNESS_TEST_FILE_RE ]]; then VIOLATIONS+=("non-test-file-changed-in-tests: $f"); continue; fi
+  if [[ "$MODE" == "impl" && "$f" =~ $GANTRY_TEST_FILE_RE ]]; then VIOLATIONS+=("test-file-changed-in-impl: $f"); continue; fi
+  if [[ "$MODE" == "tests" && ! "$f" =~ $GANTRY_TEST_FILE_RE ]]; then VIOLATIONS+=("non-test-file-changed-in-tests: $f"); continue; fi
   if ! printf '%s\n' "$DECLARED" | grep -qxF "$f"; then VIOLATIONS+=("out-of-scope: $f"); fi
 done <<< "$CHANGED"
 
 # Immutable dirs: only new files may appear.
-for d in $HARNESS_IMMUTABLE_DIRS; do
+for d in $GANTRY_IMMUTABLE_DIRS; do
   while IFS= read -r f; do
     [[ -n "$f" ]] && VIOLATIONS+=("immutable-file-changed: $f")
   done <<< "$(git diff --name-only --diff-filter=MDR "$BASELINE" -- "$d")"
@@ -111,12 +111,12 @@ done <<< "$(git ls-files --others --exclude-standard)"
 ADDED="$(grep -E '^\+' "$LOGDIR/diff.txt" | grep -v '^+++' || true)"
 ADDED_LINES="$(printf '%s' "$ADDED" | grep -c '' || true)"
 
-HITS="$(printf '%s\n' "$ADDED" | grep -nE "$HARNESS_FORBIDDEN_RE" || true)"
+HITS="$(printf '%s\n' "$ADDED" | grep -nE "$GANTRY_FORBIDDEN_RE" || true)"
 if [[ -n "$HITS" ]]; then
   while IFS= read -r h; do VIOLATIONS+=("forbidden-pattern: ${h:0:160}"); done <<< "$HITS"
 fi
-if [[ "$ADDED_LINES" -gt "$HARNESS_MAX_DIFF_LINES" ]]; then
-  VIOLATIONS+=("diff-too-large: $ADDED_LINES added lines (limit $HARNESS_MAX_DIFF_LINES) — split the package")
+if [[ "$ADDED_LINES" -gt "$GANTRY_MAX_DIFF_LINES" ]]; then
+  VIOLATIONS+=("diff-too-large: $ADDED_LINES added lines (limit $GANTRY_MAX_DIFF_LINES) — split the package")
 fi
 
 # --- checks ---------------------------------------------------------------------------
@@ -131,13 +131,13 @@ run_check() {  # name, cmd → pass|fail|skipped
 
 TC=skipped; LN=skipped; TS=skipped; BD=skipped
 if [[ "$MODE" == "tests" ]]; then
-  TEST_FILES="$(printf '%s\n' "$CHANGED" | grep -E "$HARNESS_TEST_FILE_RE" | tr '\n' ' ')"
-  [[ -n "$TEST_FILES" && -n "$HARNESS_LINT_FILES_CMD" ]] && LN="$(run_check lint "$HARNESS_LINT_FILES_CMD $TEST_FILES")"
+  TEST_FILES="$(printf '%s\n' "$CHANGED" | grep -E "$GANTRY_TEST_FILE_RE" | tr '\n' ' ')"
+  [[ -n "$TEST_FILES" && -n "$GANTRY_LINT_FILES_CMD" ]] && LN="$(run_check lint "$GANTRY_LINT_FILES_CMD $TEST_FILES")"
 else
-  TC="$(run_check typecheck "$HARNESS_TYPECHECK_CMD")"
-  LN="$(run_check lint "$HARNESS_LINT_CMD")"
-  TS="$(run_check test "$HARNESS_TEST_CMD")"
-  [[ "${VERIFY_SKIP_BUILD:-0}" == "1" ]] || BD="$(run_check build "$HARNESS_BUILD_CMD")"
+  TC="$(run_check typecheck "$GANTRY_TYPECHECK_CMD")"
+  LN="$(run_check lint "$GANTRY_LINT_CMD")"
+  TS="$(run_check test "$GANTRY_TEST_CMD")"
+  [[ "${VERIFY_SKIP_BUILD:-0}" == "1" ]] || BD="$(run_check build "$GANTRY_BUILD_CMD")"
 fi
 
 # --- verdict --------------------------------------------------------------------------

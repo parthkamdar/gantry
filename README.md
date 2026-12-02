@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="agent-harness. Claude decides. A cheap CLI types. Git keeps everyone honest." width="100%">
+<img src="docs/assets/hero.svg" alt="Gantry. Claude decides. A cheap CLI types. Git keeps everyone honest." width="100%">
 
 <br>
 
-[![Version](https://img.shields.io/github/v/tag/parthkamdar/multi-agent-harness?label=version&color=d97757)](CHANGELOG.md)
-[![Tests](https://github.com/parthkamdar/multi-agent-harness/actions/workflows/test.yml/badge.svg)](https://github.com/parthkamdar/multi-agent-harness/actions/workflows/test.yml)
+[![Version](https://img.shields.io/github/v/tag/parthkamdar/gantry?label=version&color=d97757)](CHANGELOG.md)
+[![Tests](https://github.com/parthkamdar/gantry/actions/workflows/test.yml/badge.svg)](https://github.com/parthkamdar/gantry/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](#prerequisites)
 [![Orchestrator](https://img.shields.io/badge/orchestrator-Claude%20Code-d97757)](https://claude.com/claude-code)
 
-**[Overview](#overview)** · **[Why](#why-agent-harness)** · **[How it works](#how-it-works)** · **[Get started](#get-started)** · **[Appendix](#appendix)**
+**[Overview](#overview)** · **[Why](#why-gantry)** · **[How it works](#how-it-works)** · **[Get started](#get-started)** · **[Appendix](#appendix)**
 
 </div>
 
@@ -18,7 +18,7 @@
 
 ## Overview
 
-**agent-harness is a way to build software with [Claude Code](https://claude.com/claude-code) that spends Claude only where it is irreplaceable: on decisions.**
+**Gantry is a way to build software with [Claude Code](https://claude.com/claude-code) that spends Claude only where it is irreplaceable: on decisions.**
 
 Claude Code becomes the **architect**. It talks to you, makes the design calls and cuts the work
 into small, exact *work packages*. Everything else is handed off:
@@ -36,17 +36,17 @@ The goal is a Claude thread that stays small, so a long project doesn't burn thr
 ### Try it
 
 ```bash
-# 1. Download the harness (once per machine)
-git clone https://github.com/parthkamdar/multi-agent-harness.git ~/agent-harness
+# 1. Download Gantry (once per machine)
+git clone https://github.com/parthkamdar/gantry.git ~/gantry
 
 # 2. Install it into your project (safe to re-run, and it's how you update)
-~/agent-harness/install.sh /path/to/your/project
+~/gantry/install.sh /path/to/your/project
 
 # 3. Move into your project
 cd /path/to/your/project
 
 # 4. Check the prerequisites, the gate commands and the executor CLI
-.harness/wp.sh doctor
+.gantry/wp.sh doctor
 ```
 
 Then start Claude Code in that project and describe what you want built. The full setup is in
@@ -57,7 +57,7 @@ Then start Claude Code in that project and describe what you want built. The ful
 
 ---
 
-## Why agent-harness
+## Why Gantry
 
 ### The problem
 
@@ -130,7 +130,7 @@ Four ideas carry the whole system: **roles**, **work packages**, **two threads**
 **Delegation is mandatory.** The architect doesn't read files, run the gate or write docs
 itself. The only things it runs inline are one-line `wp.sh` lifecycle commands. It never opens
 the executor's transcript. You can override this for a specific task by telling Claude to.
-Subagent models can be changed with [`HARNESS_AGENT_MODELS`](#a-full-configuration-reference).
+Subagent models can be changed with [`GANTRY_AGENT_MODELS`](#a-full-configuration-reference).
 
 ### Work packages
 
@@ -139,7 +139,7 @@ executor makes no design decisions. It holds an objective, exact file lists, fix
 a test-case table. ([See one.](#a-session-end-to-end))
 
 Packages are kept small on purpose: more than about six files in scope means split it, and a
-thread that adds more than `HARNESS_MAX_DIFF_LINES` (600 by default) fails the gate.
+thread that adds more than `GANTRY_MAX_DIFF_LINES` (600 by default) fails the gate.
 
 ### Two threads, one gate
 
@@ -197,16 +197,16 @@ A run is **void** (exit 2) if any of these is true, and void runs are never salv
 
 - A changed file isn't listed in the package, or it's a non-test file in Thread A, or a test
   file in Thread B.
-- A protected file changed: `.harness/`, `harness.config`, `CLAUDE.md`, `AGENTS.md`, executor
-  config, `packages/`, `docs/`, lockfiles, build and lint config, plus your `HARNESS_PROTECTED`.
-- An existing file changed in an immutable directory (`HARNESS_IMMUTABLE_DIRS`, such as
+- A protected file changed: `.gantry/`, `gantry.config`, `CLAUDE.md`, `AGENTS.md`, executor
+  config, `packages/`, `docs/`, lockfiles, build and lint config, plus your `GANTRY_PROTECTED`.
+- An existing file changed in an immutable directory (`GANTRY_IMMUTABLE_DIRS`, such as
   migrations).
 - A suppression marker was added: `.skip(`, `.only(`, `eslint-disable`, `@ts-ignore`, `: any`,
   `# type: ignore` and similar.
-- More lines were added than `HARNESS_MAX_DIFF_LINES` allows.
+- More lines were added than `GANTRY_MAX_DIFF_LINES` allows.
 
 Otherwise a failing check is a **fail** (exit 1) and everything green is a **pass** (exit 0).
-Exit 3 means a setup error, such as `harness.config` not being committed.
+Exit 3 means a setup error, such as `gantry.config` not being committed.
 
 The gate always runs the copy of `verify.sh` committed at the package's baseline. It writes a
 short `review-bundle.md` to `.verify/<WP>/<mode>/`, and that bundle is all Claude ever reads.
@@ -241,7 +241,7 @@ flowchart LR
 - **This is not a sandbox.** Executors run with auto-approval on your machine, as you. The
   opencode deny list and the gate reduce what a bad run can do and what can land, but neither
   stops a misbehaving model from reading files or running commands while it works.
-- **Isolate it.** Run the harness in a container, a VM or a throwaway machine. Never point it at a
+- **Isolate it.** Run Gantry in a container, a VM or a throwaway machine. Never point it at a
   repo or a machine that holds production credentials.
 - **Keep secrets out of the repo.** `.env*` files are protected from changes, but the executor
   can still read whatever is on disk.
@@ -261,7 +261,7 @@ flowchart LR
 
 | You need | Why |
 |---|---|
-| macOS or Linux, `bash` 3.2+, `git`, `python3`, `rsync` | The harness is shell scripts. Windows works through WSL only. |
+| macOS or Linux, `bash` 3.2+, `git`, `python3`, `rsync` | Gantry is shell scripts. Windows works through WSL only. |
 | [Claude Code](https://claude.com/claude-code) | The orchestrator and its subagents. |
 | One executor CLI, installed and logged in | Antigravity CLI (`agy`, the default) or [opencode](https://opencode.ai). |
 | A project with scriptable checks | The gate runs your typecheck, lint, test and build commands. Any language works, and empty commands are skipped. |
@@ -269,11 +269,11 @@ flowchart LR
 ### Install
 
 ```bash
-# Download the harness to ~/agent-harness (once per machine)
-git clone https://github.com/parthkamdar/multi-agent-harness.git ~/agent-harness
+# Download Gantry to ~/gantry (once per machine)
+git clone https://github.com/parthkamdar/gantry.git ~/gantry
 
 # Copy the scripts, subagents and starter files into your project
-~/agent-harness/install.sh /path/to/your/project
+~/gantry/install.sh /path/to/your/project
 ```
 
 The installer looks at your project and fills in the gate commands it already has: npm, pnpm,
@@ -288,9 +288,9 @@ To pin a release instead of the checkout you cloned, use `install.sh --version <
 
 ### First run
 
-1. **Check the setup.** `.harness/wp.sh doctor` verifies the prerequisites, the gate commands and
+1. **Check the setup.** `.gantry/wp.sh doctor` verifies the prerequisites, the gate commands and
    the executor CLI (for Antigravity, `agy` installed and logged in).
-2. **Commit what the installer created.** The gate reads `harness.config` and each package from
+2. **Commit what the installer created.** The gate reads `gantry.config` and each package from
    git, so they have to be committed.
 3. **Start Claude Code in the project and describe what you want built.** `CLAUDE.md` loads the
    orchestrator contract, and Claude takes it from there: it designs, writes work packages,
@@ -336,10 +336,10 @@ export function slugify(title: string): string;
 Claude then runs these, each printing one line (preset `balanced`):
 
 ```
-$ .harness/wp.sh start WP-001           # branch wp/WP-001 off the trunk, tag baseline
+$ .gantry/wp.sh start WP-001           # branch wp/WP-001 off the trunk, tag baseline
 started WP-001 on branch wp/WP-001 — dispatch Thread A (tests)
 
-$ .harness/wp.sh dispatch WP-001 tests  # run Thread A in the background, then gate it
+$ .gantry/wp.sh dispatch WP-001 tests  # run Thread A in the background, then gate it
 WP-001 tests: gate pass (exit 0) · antigravity exit 0, 56s · executor reported: complete · … · next: test-reviewer, then approve-tests …
 ```
 
@@ -347,10 +347,10 @@ The `test-reviewer` answers `verdict: approve`, so Claude runs `approve-tests` a
 `accept-tests`, then:
 
 ```
-$ .harness/wp.sh dispatch WP-001 impl   # run Thread B on the frozen tests, then gate it
+$ .gantry/wp.sh dispatch WP-001 impl   # run Thread B on the frozen tests, then gate it
 WP-001 impl: gate pass (exit 0) · antigravity exit 0, 47s · executor reported: complete · … · next: accept
 
-$ .harness/wp.sh accept WP-001          # fast-forward into the trunk and log it
+$ .gantry/wp.sh accept WP-001          # fast-forward into the trunk and log it
 accepted WP-001 into main (3f2c1ab) — dispatch scribe to update docs/STATE.md
 ```
 
@@ -363,7 +363,7 @@ When something goes wrong:
 
 ### Commands
 
-`.harness/wp.sh` runs every step and prints one line for each. Claude drives it for you, and you
+`.gantry/wp.sh` runs every step and prints one line for each. Claude drives it for you, and you
 can run any of it by hand.
 
 | Command | Does |
@@ -384,7 +384,7 @@ Three files are yours. Everything you'd want to change lives in them:
 
 | File | What it's for |
 |---|---|
-| `harness.config` | Commands, executor and model, testing preset, protected paths. Plain bash, and the executor can't change it. |
+| `gantry.config` | Commands, executor and model, testing preset, protected paths. Plain bash, and the executor can't change it. |
 | `docs/conventions.md` | Your code rules. Both Claude and the executor read it. |
 | `CLAUDE.md` · `AGENTS.md` | Extra instructions for Claude and for the executor. |
 
@@ -393,52 +393,52 @@ The settings you're most likely to touch:
 **Pick the executor and model**
 ```bash
 # Which CLI writes the code: antigravity (the default) or opencode
-HARNESS_EXECUTOR="opencode"
+GANTRY_EXECUTOR="opencode"
 
 # Which model that CLI uses. List the options with `agy models` or `opencode models`
-HARNESS_EXECUTOR_MODEL="opencode/<model-id>"
+GANTRY_EXECUTOR_MODEL="opencode/<model-id>"
 ```
 
 **Choose how hands-on you are** (details under [Testing modes](#testing-modes))
 ```bash
 # The preset: autopilot, balanced (the default) or hands-on
-HARNESS_TESTING="balanced"
+GANTRY_TESTING="balanced"
 
 # Optional: override one stage of the preset. Here, you accept changes into the trunk yourself
-HARNESS_STAGE_ACCEPT="human"
+GANTRY_STAGE_ACCEPT="human"
 ```
 
 **Say what the executor may never touch**
 ```bash
 # Extra file globs that no package may change (space-separated)
-HARNESS_PROTECTED="scripts/deploy.sh infra/*"
+GANTRY_PROTECTED="scripts/deploy.sh infra/*"
 
 # Directories where files may be added but never modified, such as applied migrations
-HARNESS_IMMUTABLE_DIRS="db/migrations"
+GANTRY_IMMUTABLE_DIRS="db/migrations"
 ```
 
 **Point the gate at your commands** (the installer fills these in; an empty command is skipped)
 ```bash
 # The command the gate runs for its test check
-HARNESS_TEST_CMD="pytest -q"
+GANTRY_TEST_CMD="pytest -q"
 
 # An empty command skips that check, so this project has no build step in the gate
-HARNESS_BUILD_CMD=""
+GANTRY_BUILD_CMD=""
 ```
 
 **Change a subagent's model**
 ```bash
 # Run the scout on Sonnet and the packager on Opus instead of their defaults
-HARNESS_AGENT_MODELS="scout=sonnet packager=opus"
+GANTRY_AGENT_MODELS="scout=sonnet packager=opus"
 ```
 
-After changing the executor keys or `HARNESS_AGENT_MODELS`, **re-run `install.sh`** so the
+After changing the executor keys or `GANTRY_AGENT_MODELS`, **re-run `install.sh`** so the
 generated files match. Every key and its default is listed in the
 [full configuration reference](#a-full-configuration-reference).
 
 ### Testing modes
 
-You choose who handles each testing stage. Pick a preset in `harness.config`:
+You choose who handles each testing stage. Pick a preset in `gantry.config`:
 
 | Stage | Options | `autopilot` | `balanced` (default) | `hands-on` |
 |---|---|---|---|---|
@@ -452,7 +452,7 @@ A single package can override any stage in its own `## Testing` section:
 
 ```markdown
 ## Testing
-<!-- Overrides the harness.config testing stages for this package only. -->
+<!-- Overrides the gantry.config testing stages for this package only. -->
 - tests: human     <!-- you write the test files yourself -->
 - review: human    <!-- you review them before they freeze -->
 ```
@@ -470,19 +470,19 @@ thorough. The `test-reviewer` subagent checks them against the package's test-ca
 before they freeze.
 
 > [!NOTE]
-> Installs from before v1 have no `HARNESS_TESTING` key. They behave as `autopilot`, the previous
+> Installs from before v1 have no `GANTRY_TESTING` key. They behave as `autopilot`, the previous
 > behaviour, until you add one.
 
 ### Executors
 
 An executor is any coding CLI that can run one prompt unattended. Each has an adapter in
 `core/executors/<name>.sh`. Every dispatch prompt tells the executor to read
-`.harness/EXECUTOR.md` and your `AGENTS.md` first, so no CLI-specific instruction file is needed.
+`.gantry/EXECUTOR.md` and your `AGENTS.md` first, so no CLI-specific instruction file is needed.
 
 | Executor | Run as | Protection beyond the gate |
 |---|---|---|
-| `antigravity` (default) | `agy --dangerously-skip-permissions --print …` | **None per project.** Every tool call is approved. `HARNESS_EXECUTOR_SANDBOX=1` adds `--sandbox` (terminal restrictions). |
-| `opencode` | `opencode run --auto` | Per-command shell rules in a generated `opencode.json`: a broad deny list (git writes, package installs, network tools, deletes and more) plus your `HARNESS_EXECUTOR_ALLOW` and `DENY`. |
+| `antigravity` (default) | `agy --dangerously-skip-permissions --print …` | **None per project.** Every tool call is approved. `GANTRY_EXECUTOR_SANDBOX=1` adds `--sandbox` (terminal restrictions). |
+| `opencode` | `opencode run --auto` | Per-command shell rules in a generated `opencode.json`: a broad deny list (git writes, package installs, network tools, deletes and more) plus your `GANTRY_EXECUTOR_ALLOW` and `DENY`. |
 
 For either one, **the gate decides what lands.** A run that touches anything outside its package
 is voided, whatever the executor's own rules allowed. Want another CLI?
@@ -498,47 +498,56 @@ is voided, whatever the executor's own rules allowed. Want another CLI?
 [B. What `install.sh` writes](#b-what-installsh-writes) ·
 [C. Adding an executor](#c-adding-an-executor) ·
 [D. FAQ and limitations](#d-faq-and-limitations) ·
-[E. Developing the harness](#e-developing-the-harness) ·
+[E. Developing Gantry](#e-developing-gantry) ·
 [F. Versioning and license](#f-versioning-and-license)
 
 ### A. Full configuration reference
 
-Everything project-specific lives in `harness.config`. It's plain bash, sourced by the scripts.
+Everything project-specific lives in `gantry.config`. It's plain bash, sourced by the scripts.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `HARNESS_TRUNK` | `main` | Branch packages start from and merge into |
-| `HARNESS_TYPECHECK_CMD` · `LINT_CMD` · `TEST_CMD` · `BUILD_CMD` | detected at install | Gate commands. Empty skips one. They run with no input, so they must never prompt. |
-| `HARNESS_LINT_FILES_CMD` | detected (e.g. `npx --no eslint`) | Lints only the new test files in Thread A |
-| `HARNESS_PROTECTED` | empty | Extra globs no package may change |
-| `HARNESS_IMMUTABLE_DIRS` | empty | Dirs where files may be added, never changed |
-| `HARNESS_MAX_DIFF_LINES` | `600` | Added-line cap per thread |
-| `HARNESS_TEST_FILE_RE` · `HARNESS_FORBIDDEN_RE` | built in | What counts as a test file · a suppression marker |
-| `HARNESS_EXECUTOR` | `antigravity` | `antigravity` or `opencode` |
-| `HARNESS_EXECUTOR_MODEL` | CLI default | Model passed to the executor |
-| `HARNESS_EXECUTOR_BIN` | PATH | Executor binary, if it isn't on PATH |
-| `HARNESS_EXECUTOR_ALLOW` · `DENY` | empty | opencode only: extra shell allow and deny patterns |
-| `HARNESS_EXECUTOR_SANDBOX` | `0` | antigravity only: `1` runs with `--sandbox` |
-| `HARNESS_DISPATCH_TIMEOUT` | `1200` | Seconds before a run is killed and failed |
-| `HARNESS_AGENT_MODELS` | empty | Subagent model overrides, e.g. `"scout=sonnet packager=opus"` |
-| `HARNESS_TESTING` · `HARNESS_STAGE_*` | `balanced` | [Testing modes](#testing-modes) |
-| `HARNESS_INDEX_*` | `src`, common extensions | What `repo-index.sh` maps for the scouts |
+| `GANTRY_TRUNK` | `main` | Branch packages start from and merge into |
+| `GANTRY_TYPECHECK_CMD` · `LINT_CMD` · `TEST_CMD` · `BUILD_CMD` | detected at install | Gate commands. Empty skips one. They run with no input, so they must never prompt. |
+| `GANTRY_LINT_FILES_CMD` | detected (e.g. `npx --no eslint`) | Lints only the new test files in Thread A |
+| `GANTRY_PROTECTED` | empty | Extra globs no package may change |
+| `GANTRY_IMMUTABLE_DIRS` | empty | Dirs where files may be added, never changed |
+| `GANTRY_MAX_DIFF_LINES` | `600` | Added-line cap per thread |
+| `GANTRY_TEST_FILE_RE` · `GANTRY_FORBIDDEN_RE` | built in | What counts as a test file · a suppression marker |
+| `GANTRY_EXECUTOR` | `antigravity` | `antigravity` or `opencode` |
+| `GANTRY_EXECUTOR_MODEL` | CLI default | Model passed to the executor |
+| `GANTRY_EXECUTOR_BIN` | PATH | Executor binary, if it isn't on PATH |
+| `GANTRY_EXECUTOR_ALLOW` · `DENY` | empty | opencode only: extra shell allow and deny patterns |
+| `GANTRY_EXECUTOR_SANDBOX` | `0` | antigravity only: `1` runs with `--sandbox` |
+| `GANTRY_DISPATCH_TIMEOUT` | `1200` | Seconds before a run is killed and failed |
+| `GANTRY_AGENT_MODELS` | empty | Subagent model overrides, e.g. `"scout=sonnet packager=opus"` |
+| `GANTRY_TESTING` · `GANTRY_STAGE_*` | `balanced` | [Testing modes](#testing-modes) |
+| `GANTRY_INDEX_*` | `src`, common extensions | What `repo-index.sh` maps for the scouts |
 
 ### B. What `install.sh` writes
 
 | Yours (created once, never overwritten) | Managed (replaced on every install) |
 |---|---|
-| `harness.config`, `CLAUDE.md`, `AGENTS.md` | `.harness/` (the scripts and contracts) |
-| `docs/STATE.md`, `docs/conventions.md`, `docs/changelog.md` | `.claude/agents/` (the six harness subagents; other agents are left alone) |
+| `gantry.config`, `CLAUDE.md`, `AGENTS.md` | `.gantry/` (the scripts and contracts) |
+| `docs/STATE.md`, `docs/conventions.md`, `docs/changelog.md` | `.claude/agents/` (the six Gantry subagents; other agents are left alone) |
 | `packages/` | Executor config (`opencode.json` for opencode) |
 
 It also adds `.verify/` and `docs/repo-index.md` to `.gitignore`, and sets `core.hooksPath` so
 the repo index stays current. Git hook paths are per clone, so **re-run `install.sh` after a
 fresh clone.**
 
-Re-run `install.sh` at any time to update the harness. It replaces only the managed files and
+Re-run `install.sh` at any time to update Gantry. It replaces only the managed files and
 never overwrites yours. `install.sh --uninstall <project>` removes the managed files and keeps
 yours.
+
+**Upgrading from agent-harness.** Gantry is the new name of agent-harness (v1.x), and the names
+it installs changed with it: `.harness/` is now `.gantry/`, `harness.config` is `gantry.config`
+and every `HARNESS_*` key is `GANTRY_*`. Run `install.sh` on an existing project and it migrates
+in place. It renames and rewrites the config, updates the old paths in `CLAUDE.md`, `AGENTS.md`,
+`docs/STATE.md`, `docs/conventions.md` and `packages/*.md`, and removes `.harness/`. It refuses
+while a work package is open (a `wp/*` branch), because the gate reads `.gantry/` from the
+package's starting commit, so accept or discard those first. Then commit the result, and rename
+any `HARNESS_*` variables you export in your shell or CI.
 
 ### C. Adding an executor
 
@@ -548,7 +557,7 @@ Create `core/executors/<name>.sh` with three functions and one variable:
 # Config files that executor_install generates, so the installer can report them
 EXECUTOR_FILES=""
 
-# Print the CLI's path (HARNESS_EXECUTOR_BIN, then PATH, then its usual install spot),
+# Print the CLI's path (GANTRY_EXECUTOR_BIN, then PATH, then its usual install spot),
 # or return 1 if it isn't installed
 executor_bin() { executor_find mycli "$HOME/.mycli/bin/mycli"; }
 
@@ -557,7 +566,7 @@ executor_command() {
   # The CLI plus the flags that make it run without asking for permission
   EXEC_CMD=("$(executor_bin)" --non-interactive --yes)
   # Pass the configured model, if there is one
-  [[ -n "$HARNESS_EXECUTOR_MODEL" ]] && EXEC_CMD+=(--model "$HARNESS_EXECUTOR_MODEL")
+  [[ -n "$GANTRY_EXECUTOR_MODEL" ]] && EXEC_CMD+=(--model "$GANTRY_EXECUTOR_MODEL")
   # The prompt goes last
   EXEC_CMD+=("$1")
 }
@@ -586,11 +595,11 @@ bundles instead of diffs and transcripts. It hasn't been measured yet, so this R
 numeric claim.
 
 **Free models change.** If dispatches start failing at setup, check that your
-`HARNESS_EXECUTOR_MODEL` still exists (`agy models` or `opencode models`).
+`GANTRY_EXECUTOR_MODEL` still exists (`agy models` or `opencode models`).
 
-**Can I run the executor myself?** Yes. Paste `Read .harness/EXECUTOR.md and AGENTS.md, then
+**Can I run the executor myself?** Yes. Paste `Read .gantry/EXECUTOR.md and AGENTS.md, then
 execute packages/WP-NNN.md as Thread A (tests only).` into your executor (or `Thread B` for the
-implementation), then run `.harness/wp.sh verify WP-NNN tests` (or `impl`) to gate the result.
+implementation), then run `.gantry/wp.sh verify WP-NNN tests` (or `impl`) to gate the result.
 
 **What about dependency and config changes?** They can't go through packages, because those
 files are protected. Make them yourself, or let Claude propose them as setup work for you to
@@ -598,11 +607,11 @@ approve.
 
 **Windows** is untested outside WSL.
 
-### E. Developing the harness
+### E. Developing Gantry
 
 ```
 install.sh            install / update into a project
-core/                 → copied to <project>/.harness/
+core/                 → copied to <project>/.gantry/
   ORCHESTRATOR.md     Claude's contract (imported by the project's CLAUDE.md)
   EXECUTOR.md         the executor's contract
   verify.sh           the gate
@@ -619,17 +628,17 @@ docs/decisions/       design decisions
 Run the self-tests before every change:
 
 ```bash
-# Run the harness's own self-tests (CI runs the same ones on Linux and macOS)
+# Run Gantry's own self-tests (CI runs the same ones on Linux and macOS)
 tests/run.sh
 ```
 
-Edit the harness here, never in a project's `.harness/`, and re-run `install.sh` to roll a
+Edit Gantry here, never in a project's `.gantry/`, and re-run `install.sh` to roll a
 change out.
 
 ### F. Versioning and license
 
-Projects record the harness version they run in `.harness/VERSION`. Releases are tagged
-`vX.Y.Z`, and a breaking change to `harness.config`, the package format or the `wp.sh` commands
+Projects record the Gantry version they run in `.gantry/VERSION`. Releases are tagged
+`vX.Y.Z`, and a breaking change to `gantry.config`, the package format or the `wp.sh` commands
 bumps the major version. See [CHANGELOG.md](CHANGELOG.md).
 
 Released under the [MIT License](LICENSE).

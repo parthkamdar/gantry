@@ -6,14 +6,14 @@
 **Updated:** YYYY-MM-DD · **Trunk:** `main`
 
 ## Where we are
-- Agent harness installed. No work packages yet.
+- Gantry installed. No work packages yet.
 
 ## Open work packages
 - None.
 
 ## Next steps
 1. Fill in `docs/conventions.md` and the project section of `CLAUDE.md`.
-2. Review `harness.config` (trunk, commands, protected and immutable paths).
+2. Review `gantry.config` (trunk, commands, protected and immutable paths).
 
 ## Open questions for the user
 - None.

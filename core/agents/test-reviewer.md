@@ -1,7 +1,7 @@
 ---
 name: test-reviewer
 description: Reviews a work package's Thread A tests against its spec before they are frozen, and says whether they are strong enough to implement against. Use after the tests gate passes when the package's review stage is "subagent".
-# Installed by the agent harness (.harness/agents). Edit there, not here; install --update overwrites.
+# Installed by Gantry (.gantry/agents). Edit there, not here; install --update overwrites.
 model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
