@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" role="img" aria-labelledby="t d">
+  <title id="t">agent-harness</title>
+  <desc id="d">Claude Code is the architect: it decides and delegates, and never writes code. An executor CLI, Antigravity or opencode, writes every line. A gate judges each change from git. Claude gets one summary line back, never a diff.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#1b1545"/>
+    </linearGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffb48f"/>
+      <stop offset="1" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.12" cy="0.1" r="0.55">
+      <stop offset="0" stop-color="#fb923c" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#fb923c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.9" cy="0.95" r="0.55">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#94a3b8"/>
+    </marker>
+    <style>
+      text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .label { font-size: 15px; font-weight: 700; letter-spacing: 0.16em; }
+      .name  { font-size: 28px; font-weight: 700; fill: #f8fafc; }
+      .desc  { font-size: 18px; fill: #b4bfd1; }
+      .edge  { font-size: 15px; fill: #94a3b8; }
+    </style>
+  </defs>
+
+  <!-- panel -->
+  <rect width="1200" height="480" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="480" rx="22" fill="url(#glowA)"/>
+  <rect width="1200" height="480" rx="22" fill="url(#glowB)"/>
+  <rect x="0.5" y="0.5" width="1199" height="479" rx="21.5" fill="none" stroke="#ffffff" stroke-opacity="0.10"/>
+
+  <!-- title -->
+  <text x="600" y="96" text-anchor="middle" font-size="68" font-weight="800" fill="url(#title)" style="letter-spacing:-0.02em">agent-harness</text>
+  <text x="600" y="144" text-anchor="middle" font-size="28" fill="#cbd5e1">Claude decides. A cheap CLI types. Git keeps everyone honest.</text>
+
+  <!-- card 1: architect -->
+  <rect x="50" y="190" width="300" height="180" rx="18" fill="#ffffff" fill-opacity="0.05" stroke="#fb923c" stroke-opacity="0.6"/>
+  <text class="label" x="76" y="229" fill="#fb923c">ARCHITECT</text>
+  <text class="name" x="76" y="268">Claude Code</text>
+  <text class="desc" x="76" y="305">Decides and delegates</text>
+  <text class="desc" x="76" y="331">Never writes code</text>
+  <text class="desc" x="76" y="357">+ 6 support subagents</text>
+
+  <!-- card 2: executor -->
+  <rect x="450" y="190" width="300" height="180" rx="18" fill="#ffffff" fill-opacity="0.05" stroke="#2dd4bf" stroke-opacity="0.6"/>
+  <text class="label" x="476" y="229" fill="#2dd4bf">EXECUTOR</text>
+  <text class="name" x="476" y="268">Any coding CLI</text>
+  <text class="desc" x="476" y="305">Antigravity or opencode</text>
+  <text class="desc" x="476" y="331">Writes every line of code</text>
+  <text class="desc" x="476" y="357">On any model, free ones too</text>
+
+  <!-- card 3: gate -->
+  <rect x="850" y="190" width="300" height="180" rx="18" fill="#ffffff" fill-opacity="0.05" stroke="#4ade80" stroke-opacity="0.6"/>
+  <text class="label" x="876" y="229" fill="#4ade80">GATE</text>
+  <text class="name" x="876" y="268">verify.sh</text>
+  <text class="desc" x="876" y="305">Judges every change</text>
+  <text class="desc" x="876" y="331">from git, not from words</text>
+  <text class="desc" x="876" y="357">Pass, fail or void</text>
+
+  <!-- forward edges -->
+  <line x1="358" y1="284" x2="442" y2="284" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#ah)"/>
+  <text class="edge" x="400" y="270" text-anchor="middle">work package</text>
+  <line x1="758" y1="284" x2="842" y2="284" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#ah)"/>
+  <text class="edge" x="800" y="270" text-anchor="middle">the change</text>
+
+  <!-- return edge -->
+  <path d="M1000 378 C 1000 456, 200 456, 200 380" fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round" marker-end="url(#ah)"/>
+  <text x="600" y="425" text-anchor="middle" font-size="18" font-style="italic" fill="#cbd5e1" style="font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">one summary line comes back, never a diff</text>
+</svg>
