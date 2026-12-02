@@ -5,7 +5,7 @@ a breaking change to `harness.config`, the package format or the `wp.sh` command
 major version. Each release is a git tag (`v1.0.0`); install one with
 `./install.sh --version v1.0.0 <project>`.
 
-## 1.1.0 — unreleased
+## 1.1.0 — 2026-12-02
 
 Out-of-the-box fixes, from a fresh-install trial on a plain Node project.
 
